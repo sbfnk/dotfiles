@@ -36,7 +36,13 @@ fi
 mkdir -p "$DEST"
 
 HEAD_NOW=$(git -C "$REPO" rev-parse HEAD)
-STAMP="$DEST/.last-head"
+# The stamp is this machine's memory of what it last uploaded, so it lives in
+# local state. Kept in the cloud folder it gets evicted to an online-only
+# placeholder, which a launchd job cannot read back ("Resource deadlock
+# avoided"), and every later run then fails before it writes anything.
+STATE="${XDG_STATE_HOME:-$HOME/.local/state}/org-roam-backup"
+mkdir -p "$STATE"
+STAMP="$STATE/last-head"
 
 # Nothing new since the last run means nothing to upload. Dropbox charges for
 # churn in battery and bandwidth, and an hourly job that rewrites an identical
