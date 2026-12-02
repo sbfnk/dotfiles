@@ -78,7 +78,13 @@ CLAUDE.md; the bot has it in every prompt.
 - Link the issue in the description, never in commits. Write "This PR
   closes #N" only when the PR does everything #N asks. Otherwise write
   "This PR partly addresses #N" and say what is left; #N stays open and
-  assigned, and the work continues there.
+  assigned, and the work continues there. Before writing "partly
+  addresses", check whether the problem #N describes is solved, using #N's
+  own example or measure. If it is, the PR closes #N, and what is left goes
+  into a new issue with its measurements and a point at which it is done.
+  If #N gives no way to tell that it is solved, the PR says in its
+  description what would close #N, and later PRs on #N are checked against
+  that.
 - Any other problem a PR leaves for later, from a review or found along
   the way, is listed in the description under "Left for later" before the
   PR is marked ready. Most PRs have none. An item is either a defect or
