@@ -14,19 +14,22 @@ set -u
 SEP=$'\x1f'
 FORMAT="#{session_name}:#{window_index}.#{pane_index}#{?pane_active,*,}${SEP}#{window_name}${SEP}#{pane_title}${SEP}#{pane_current_command}${SEP}#{pane_current_path}"
 
-# Prints $HOME on the first line, then one line per pane, or a marker line
-# when tmux is not installed. A non-interactive ssh shell may not have
-# Homebrew or ~/.local/bin on PATH, hence the additions.
+# Prints $HOME on the first line, then one line per pane, or a single marker
+# line when tmux is missing or has no server. The failure is read from tmux's
+# exit status rather than its error text, which could otherwise be confused
+# with a pane title that happens to contain the same words. A non-interactive
+# ssh shell may not have Homebrew or ~/.local/bin on PATH, hence the additions.
 NO_TMUX='!no-tmux'
-LIST="PATH=\"/opt/homebrew/bin:/usr/local/bin:\$HOME/.local/bin:\$PATH\"; printf '%s\n' \"\$HOME\"; command -v tmux >/dev/null 2>&1 || { echo '$NO_TMUX'; exit 0; }; tmux list-panes -a -F '$FORMAT' 2>&1"
+NO_SERVER='!no-server'
+LIST="PATH=\"/opt/homebrew/bin:/usr/local/bin:\$HOME/.local/bin:\$PATH\"; printf '%s\n' \"\$HOME\"; command -v tmux >/dev/null 2>&1 || { echo '$NO_TMUX'; exit 0; }; tmux list-panes -a -F '$FORMAT' 2>/dev/null || echo '$NO_SERVER'"
 
 show() {
   local host=$1 output home
   if [ "$host" = local ]; then
     output=$(bash -c "$LIST")
   else
-    # ssh's own warnings go to stderr; tmux's errors are folded into stdout
-    # by $LIST, so dropping stderr loses nothing about the panes.
+    # Only ssh's own warnings reach stderr; $LIST reports every tmux failure
+    # on stdout, so dropping stderr loses nothing about the panes.
     output=$(ssh -o BatchMode=yes -o ConnectTimeout=5 "$host" "$LIST" 2>/dev/null)
   fi
   local status=$?
@@ -44,7 +47,7 @@ show() {
     echo "  (tmux not installed)"
     return
   fi
-  if [ -z "$panes" ] || grep -q 'no server running\|error connecting' <<<"$panes"; then
+  if [ -z "$panes" ] || [ "$panes" = "$NO_SERVER" ]; then
     echo "  (no tmux server)"
     return
   fi
