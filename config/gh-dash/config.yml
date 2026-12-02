@@ -78,6 +78,3 @@ keybindings:
         gh run list -R {{.RepoName}} --status failure --json databaseId -q '.[].databaseId'
         --commit "$(gh pr view -R {{.RepoName}} {{.PrNumber}} --json headRefOid -q .headRefOid)" |
         xargs -n1 gh run rerun --failed -R {{.RepoName}}
-
-defaults:
-  prApproveComment: ""
