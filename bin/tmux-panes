@@ -14,9 +14,11 @@ set -u
 SEP=$'\x1f'
 FORMAT="#{session_name}:#{window_index}.#{pane_index}#{?pane_active,*,}${SEP}#{window_name}${SEP}#{pane_title}${SEP}#{pane_current_command}${SEP}#{pane_current_path}"
 
-# Prints $HOME on the first line, then one line per pane. A non-interactive
-# ssh shell may not have Homebrew or ~/.local/bin on PATH, hence the additions.
-LIST="PATH=\"/opt/homebrew/bin:/usr/local/bin:\$HOME/.local/bin:\$PATH\"; printf '%s\n' \"\$HOME\"; tmux list-panes -a -F '$FORMAT' 2>&1"
+# Prints $HOME on the first line, then one line per pane, or a marker line
+# when tmux is not installed. A non-interactive ssh shell may not have
+# Homebrew or ~/.local/bin on PATH, hence the additions.
+NO_TMUX='!no-tmux'
+LIST="PATH=\"/opt/homebrew/bin:/usr/local/bin:\$HOME/.local/bin:\$PATH\"; printf '%s\n' \"\$HOME\"; command -v tmux >/dev/null 2>&1 || { echo '$NO_TMUX'; exit 0; }; tmux list-panes -a -F '$FORMAT' 2>&1"
 
 show() {
   local host=$1 output home
@@ -38,6 +40,10 @@ show() {
   home=$(head -n 1 <<<"$output")
   local panes
   panes=$(tail -n +2 <<<"$output")
+  if [ "$panes" = "$NO_TMUX" ]; then
+    echo "  (tmux not installed)"
+    return
+  fi
   if [ -z "$panes" ] || grep -q 'no server running\|error connecting' <<<"$panes"; then
     echo "  (no tmux server)"
     return
