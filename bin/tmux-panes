@@ -1,0 +1,61 @@
+#!/bin/bash
+# List every tmux pane with its window name, title and directory, on this
+# machine or on the hosts given as arguments.
+#
+#   tmux-panes                     local server
+#   tmux-panes mini                one remote host
+#   tmux-panes flavio mini sebcompute
+
+set -u
+
+# Fields are tab-separated so that names and titles with spaces survive.
+FORMAT='#{session_name}:#{window_index}.#{pane_index}#{?pane_active,*,}	#{window_name}	#{pane_title}	#{pane_current_command}	#{pane_current_path}'
+
+# Prints $HOME on the first line, then one line per pane. A non-interactive
+# ssh shell may not have Homebrew or ~/.local/bin on PATH, hence the additions.
+LIST="PATH=\"/opt/homebrew/bin:/usr/local/bin:\$HOME/.local/bin:\$PATH\"; printf '%s\n' \"\$HOME\"; tmux list-panes -a -F '$FORMAT' 2>&1"
+
+show() {
+  local host=$1 output home
+  if [ "$host" = local ]; then
+    output=$(bash -c "$LIST")
+  else
+    # ssh's own warnings go to stderr; tmux's errors are folded into stdout
+    # by $LIST, so dropping stderr loses nothing about the panes.
+    output=$(ssh -o BatchMode=yes -o ConnectTimeout=5 "$host" "$LIST" 2>/dev/null)
+  fi
+  local status=$?
+
+  printf '\033[1m== %s\033[0m\n' "$host"
+  if [ $status -eq 255 ]; then
+    echo "  (unreachable)"
+    return
+  fi
+
+  home=$(head -n 1 <<<"$output")
+  local panes
+  panes=$(tail -n +2 <<<"$output")
+  if [ -z "$panes" ] || grep -q 'no server running\|error connecting' <<<"$panes"; then
+    echo "  (no tmux server)"
+    return
+  fi
+
+  {
+    printf 'PANE\tWINDOW\tTITLE\tCMD\tDIR\n'
+    while IFS=$'\t' read -r pane window title cmd dir; do
+      [ -n "$home" ] && dir=${dir/#$home/\~}
+      printf '%s\t%s\t%s\t%s\t%s\n' "$pane" "$window" "$title" "$cmd" "$dir"
+    done <<<"$panes"
+  } | column -t -s $'\t' | sed 's/^/  /'
+}
+
+if [ $# -eq 0 ]; then
+  set -- local
+fi
+
+first=1
+for host in "$@"; do
+  [ $first -eq 1 ] || echo
+  first=0
+  show "$host"
+done
