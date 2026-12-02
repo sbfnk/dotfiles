@@ -8,8 +8,11 @@
 
 set -u
 
-# Fields are tab-separated so that names and titles with spaces survive.
-FORMAT='#{session_name}:#{window_index}.#{pane_index}#{?pane_active,*,}	#{window_name}	#{pane_title}	#{pane_current_command}	#{pane_current_path}'
+# Fields are separated by the ASCII unit separator rather than a tab: bash's
+# read merges runs of a whitespace IFS character, which would drop an empty
+# title or window name and shift the later fields into its column.
+SEP=$'\x1f'
+FORMAT="#{session_name}:#{window_index}.#{pane_index}#{?pane_active,*,}${SEP}#{window_name}${SEP}#{pane_title}${SEP}#{pane_current_command}${SEP}#{pane_current_path}"
 
 # Prints $HOME on the first line, then one line per pane. A non-interactive
 # ssh shell may not have Homebrew or ~/.local/bin on PATH, hence the additions.
@@ -42,9 +45,11 @@ show() {
 
   {
     printf 'PANE\tWINDOW\tTITLE\tCMD\tDIR\n'
-    while IFS=$'\t' read -r pane window title cmd dir; do
+    while IFS=$SEP read -r pane window title cmd dir; do
       [ -n "$home" ] && dir=${dir/#$home/\~}
-      printf '%s\t%s\t%s\t%s\t%s\n' "$pane" "$window" "$title" "$cmd" "$dir"
+      # column merges adjacent separators as well, so an empty field needs
+      # something in it to keep its place.
+      printf '%s\t%s\t%s\t%s\t%s\n' "${pane:--}" "${window:--}" "${title:--}" "${cmd:--}" "${dir:--}"
     done <<<"$panes"
   } | column -t -s $'\t' | sed 's/^/  /'
 }
