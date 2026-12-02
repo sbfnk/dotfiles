@@ -1,0 +1,81 @@
+#!/bin/bash
+# List every tmux pane with its window name, title and directory, on this
+# machine or on the hosts given as arguments.
+#
+#   tmux-panes                     local server
+#   tmux-panes mini                one remote host
+#   tmux-panes flavio mini sebcompute
+
+set -u
+
+# Fields are separated by the ASCII unit separator rather than a tab: bash's
+# read merges runs of a whitespace IFS character, which would drop an empty
+# title or window name and shift the later fields into its column.
+SEP=$'\x1f'
+FORMAT="#{session_name}:#{window_index}.#{pane_index}#{?pane_active,*,}${SEP}#{window_name}${SEP}#{pane_title}${SEP}#{pane_current_command}${SEP}#{pane_current_path}"
+
+# Prints $HOME on the first line, then one line per pane, or a single marker
+# line when tmux is missing or has no server. The failure is read from tmux's
+# exit status rather than its error text, which could otherwise be confused
+# with a pane title that happens to contain the same words. A non-interactive
+# ssh shell may not have Homebrew or ~/.local/bin on PATH, hence the additions.
+NO_TMUX='!no-tmux'
+NO_SERVER='!no-server'
+LIST="PATH=\"/opt/homebrew/bin:/usr/local/bin:\$HOME/.local/bin:\$PATH\"; printf '%s\n' \"\$HOME\"; command -v tmux >/dev/null 2>&1 || { echo '$NO_TMUX'; exit 0; }; tmux list-panes -a -F '$FORMAT' 2>/dev/null || echo '$NO_SERVER'"
+
+show() {
+  local host=$1 output home
+  if [ "$host" = local ]; then
+    output=$(bash -c "$LIST")
+  else
+    # Only ssh's own warnings reach stderr; $LIST reports every tmux failure
+    # on stdout, so dropping stderr loses nothing about the panes.
+    output=$(ssh -o BatchMode=yes -o ConnectTimeout=5 "$host" "$LIST" 2>/dev/null)
+  fi
+  local status=$?
+
+  printf '\033[1m== %s\033[0m\n' "$host"
+  if [ $status -eq 255 ]; then
+    echo "  (unreachable)"
+    return
+  fi
+
+  home=$(head -n 1 <<<"$output")
+  local panes
+  panes=$(tail -n +2 <<<"$output")
+  if [ "$panes" = "$NO_TMUX" ]; then
+    echo "  (tmux not installed)"
+    return
+  fi
+  if [ -z "$panes" ] || [ "$panes" = "$NO_SERVER" ]; then
+    echo "  (no tmux server)"
+    return
+  fi
+
+  {
+    printf 'PANE\tWINDOW\tTITLE\tCMD\tDIR\n'
+    while IFS=$SEP read -r pane window title cmd dir; do
+      # Only home itself and paths inside it: a plain prefix match would also
+      # turn a sibling such as /home/seb-old into ~-old.
+      if [ -n "$home" ]; then
+        case $dir in
+          "$home" | "$home"/*) dir="~${dir#"$home"}" ;;
+        esac
+      fi
+      # column merges adjacent separators as well, so an empty field needs
+      # something in it to keep its place.
+      printf '%s\t%s\t%s\t%s\t%s\n' "${pane:--}" "${window:--}" "${title:--}" "${cmd:--}" "${dir:--}"
+    done <<<"$panes"
+  } | column -t -s $'\t' | sed 's/^/  /'
+}
+
+if [ $# -eq 0 ]; then
+  set -- local
+fi
+
+first=1
+for host in "$@"; do
+  [ $first -eq 1 ] || echo
+  first=0
+  show "$host"
+done
