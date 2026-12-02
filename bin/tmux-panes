@@ -52,7 +52,13 @@ show() {
   {
     printf 'PANE\tWINDOW\tTITLE\tCMD\tDIR\n'
     while IFS=$SEP read -r pane window title cmd dir; do
-      [ -n "$home" ] && dir=${dir/#$home/\~}
+      # Only home itself and paths inside it: a plain prefix match would also
+      # turn a sibling such as /home/seb-old into ~-old.
+      if [ -n "$home" ]; then
+        case $dir in
+          "$home" | "$home"/*) dir="~${dir#"$home"}" ;;
+        esac
+      fi
       # column merges adjacent separators as well, so an empty field needs
       # something in it to keep its place.
       printf '%s\t%s\t%s\t%s\t%s\n' "${pane:--}" "${window:--}" "${title:--}" "${cmd:--}" "${dir:--}"
