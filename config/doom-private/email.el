@@ -825,6 +825,7 @@ Return nil if it could not be started."
     "J" #'notmuch-jump-search
     "H" #'sf/notmuch-toggle-html-preference
     "V" #'sf/notmuch-view-in-browser
+    "o" #'sf/notmuch-view-in-browser
     "q" #'notmuch-bury-or-kill-this-buffer
     "d" #'sf/notmuch-delete-message
     "A" #'sf/notmuch-show-archive
@@ -910,6 +911,7 @@ Return nil if it could not be started."
   (evil-define-key 'normal notmuch-tree-mode-map
     "C" #'sf/notmuch-capture
     "V" #'sf/notmuch-view-in-browser
+    "o" #'sf/notmuch-view-in-browser
     (kbd "*") #'sf/notmuch-tree-tag-all
     "d" #'sf/notmuch-tree-delete
     "U" #'sf/notmuch-toggle-threading)

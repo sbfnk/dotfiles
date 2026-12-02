@@ -52,7 +52,8 @@ keybindings:
       command: >
         gh-bg "{{.RepoName}}#{{.PrNumber}}: squash merge"
         gh-pr-merge {{.RepoName}} {{.PrNumber}} --squash
-    - key: ctrl+v
+    # Replaces the built-in v, which asks for a comment first.
+    - key: v
       name: approve, no message
       command: gh pr review --approve -R {{.RepoName}} {{.PrNumber}}
     - key: ctrl+a
@@ -77,6 +78,3 @@ keybindings:
         gh run list -R {{.RepoName}} --status failure --json databaseId -q '.[].databaseId'
         --commit "$(gh pr view -R {{.RepoName}} {{.PrNumber}} --json headRefOid -q .headRefOid)" |
         xargs -n1 gh run rerun --failed -R {{.RepoName}}
-
-defaults:
-  prApproveComment: ""
