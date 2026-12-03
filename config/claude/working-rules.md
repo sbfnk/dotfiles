@@ -87,7 +87,9 @@ CLAUDE.md; the bot has it in every prompt.
   its issue waits for sbfnk's approval. If neither #N nor an earlier PR on
   it gives a way to tell that its problem is solved, a PR that partly
   addresses #N says in what is left what would show it, and the next PR on
-  #N checks that first.
+  #N checks that first. An interactive session also posts that point as a
+  comment on #N: the bot is given only its own earlier PRs, but it reads the
+  comments on the issue.
 - Any other problem a PR leaves for later, from a review or found along
   the way, is listed in the description under "Left for later" before the
   PR is marked ready. Most PRs have none. An item is either a defect or
