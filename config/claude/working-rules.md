@@ -82,9 +82,9 @@ CLAUDE.md; the bot has it in every prompt.
   the work continues there. A PR that closes #N with work left lists that
   work under "Left for later" as one item, with its measurements and a point
   at which it is done; like every item there, its issue waits for sbfnk's
-  approval. If #N gives no way to tell that it is solved, the PR says in a
-  comment on #N what would close it, and later PRs on #N are checked against
-  that comment.
+  approval. If neither #N nor an earlier PR on it gives a way to tell that
+  its problem is solved, a PR that partly addresses #N says in what is left
+  what would show it, and the next PR on #N checks that first.
 - Any other problem a PR leaves for later, from a review or found along
   the way, is listed in the description under "Left for later" before the
   PR is marked ready. Most PRs have none. An item is either a defect or
