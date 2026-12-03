@@ -79,12 +79,12 @@ CLAUDE.md; the bot has it in every prompt.
   #N" when the PR does everything #N asks, or when it solves the problem #N
   describes, judged by #N's own example or measure. Otherwise write "This PR
   partly addresses #N" and say what is left; #N stays open and assigned, and
-  the work continues there. A PR that closes #N with work left puts that
-  work into a new issue with its measurements and a point at which it is
-  done. The new issue is assigned as #N was and linked from the description,
-  outside the "Left for later" list. If #N gives no way to tell that it is
-  solved, the PR says in a comment on #N what would close it, and later PRs
-  on #N are checked against that comment.
+  the work continues there. A PR that closes #N with work left lists that
+  work under "Left for later" as one item, with its measurements and a point
+  at which it is done; like every item there, its issue waits for sbfnk's
+  approval. If #N gives no way to tell that it is solved, the PR says in a
+  comment on #N what would close it, and later PRs on #N are checked against
+  that comment.
 - Any other problem a PR leaves for later, from a review or found along
   the way, is listed in the description under "Left for later" before the
   PR is marked ready. Most PRs have none. An item is either a defect or
