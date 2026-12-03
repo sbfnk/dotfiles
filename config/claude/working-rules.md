@@ -89,7 +89,9 @@ CLAUDE.md; the bot has it in every prompt.
   addresses #N says in what is left what would show it, and the next PR on
   #N checks that first. Once that PR is merged, an interactive session also
   posts its point as a comment on #N that names the PR: the bot is given
-  only its own earlier PRs, but it reads the comments on the issue.
+  only its own earlier PRs, but later runs on #N are given the issue's
+  comments, its own included, though it takes none of its own as a reply or
+  a request.
 - Any other problem a PR leaves for later, from a review or found along
   the way, is listed in the description under "Left for later" before the
   PR is marked ready. Most PRs have none. An item is either a defect or
