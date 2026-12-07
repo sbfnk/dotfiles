@@ -712,6 +712,7 @@ def is_stop_word(token: str, token_lower: str) -> bool:
         is_day_number or
         token_lower in ('at', 'on', 'from', 'tomorrow', 'today', 'every', 'with') or
         parse_date(token) is not None or
+        parse_date_range([token], 0, None) is not None or
         parse_time_word(token) is not None or
         parse_time_range(token) is not None or
         parse_calendar(token) is not None
