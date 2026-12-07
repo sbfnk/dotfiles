@@ -237,7 +237,8 @@ def range_start(start: datetime, end: datetime) -> datetime:
     Dates without a year are moved to next year once they have passed, one at a
     time, so a range that has already begun would otherwise start after it ends.
     """
-    if start > end:
+    this_year = datetime.now().year
+    if start > end and start.year > this_year:
         try:
             earlier = start.replace(year=start.year - 1)
         except ValueError:
