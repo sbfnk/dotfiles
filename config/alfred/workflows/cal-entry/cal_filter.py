@@ -879,7 +879,7 @@ def parse_input(query: str) -> dict:
         if 'wfh' not in flags:
             flags.append('wfh')
         return {
-            'title': 'WFH' if not title_parts else title,
+            'title': title,
             'date': date,
             'end_date': end_date,
             'all_day': True,
