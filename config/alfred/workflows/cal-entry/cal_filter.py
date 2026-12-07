@@ -231,6 +231,22 @@ def range_end(start: datetime, end_token: str, end: datetime) -> datetime:
     return end
 
 
+def range_start(start: datetime, end: datetime) -> datetime:
+    """Put the start in the end's year when a past start was moved to next year.
+
+    Dates without a year are moved to next year once they have passed, one at a
+    time, so a range that has already begun would otherwise start after it ends.
+    """
+    if start > end:
+        try:
+            earlier = start.replace(year=start.year - 1)
+        except ValueError:
+            return start
+        if earlier <= end:
+            return earlier
+    return start
+
+
 def parse_date_range(tokens: list, i: int,
                      week_start: Optional[datetime]) -> Optional[Tuple[datetime, datetime, int]]:
     """Parse a date range at tokens[i]: 'tue-fri', '8-11 dec', '8 dec to 11 dec',
@@ -242,8 +258,10 @@ def parse_date_range(tokens: list, i: int,
     if m and i + 1 < len(tokens) and tokens[i + 1].lower() in MONTHS:
         start = parse_two_token_date(m.group(1), tokens[i + 1])
         end = parse_two_token_date(m.group(2), tokens[i + 1])
-        if start and end and end >= start:
-            return start, end, 2
+        if start and end:
+            start = range_start(start, end)
+            if end >= start:
+                return start, end, 2
 
     # Single token with a dash: "tue-fri", "8/12-11/12"
     if '-' in token or '–' in token:
@@ -253,6 +271,7 @@ def parse_date_range(tokens: list, i: int,
             end = parse_date(parts[1], week_start)
             if start and end:
                 end = range_end(start, parts[1], end)
+                start = range_start(start, end)
                 if end >= start:
                     return start, end, 1
 
@@ -266,6 +285,7 @@ def parse_date_range(tokens: list, i: int,
             if second:
                 end, used2 = second
                 end = range_end(start, tokens[j + 1], end)
+                start = range_start(start, end)
                 if end >= start:
                     return start, end, j + 1 + used2 - i
     return None
