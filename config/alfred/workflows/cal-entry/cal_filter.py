@@ -237,14 +237,17 @@ def range_end(start: datetime, end_token: str, end: datetime) -> datetime:
 MAX_PULLED_BACK_SPAN = timedelta(days=183)
 
 
-def range_start(start: datetime, end: datetime) -> datetime:
+def range_start(start: datetime, end: datetime, start_token: str = '') -> datetime:
     """Put the start in the end's year when a past start was moved to next year.
 
     Dates without a year are moved to next year once they have passed, one at a
     time, so a range that has already begun would otherwise start after it ends.
     A range written backwards cannot be told apart from that by its dates alone,
-    so the start is pulled back only when the result is a plausible span.
+    so the start is pulled back only when the result is a plausible span. A
+    start given with its year (start_token "yyyy-mm-dd") was never moved.
     """
+    if re.match(r'^\d{4}-\d{2}-\d{2}$', start_token):
+        return start
     this_year = datetime.now().year
     if start > end and start.year > this_year:
         try:
@@ -280,7 +283,7 @@ def parse_date_range(tokens: list, i: int,
             end = parse_date(parts[1], week_start)
             if start and end:
                 end = range_end(start, parts[1], end)
-                start = range_start(start, end)
+                start = range_start(start, end, parts[0])
                 if end >= start:
                     return start, end, 1
 
@@ -294,7 +297,7 @@ def parse_date_range(tokens: list, i: int,
             if second:
                 end, used2 = second
                 end = range_end(start, tokens[j + 1], end)
-                start = range_start(start, end)
+                start = range_start(start, end, tokens[i])
                 if end >= start:
                     return start, end, j + 1 + used2 - i
     return None
