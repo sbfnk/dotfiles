@@ -329,15 +329,22 @@ def parse_date_range(tokens: list, i: int,
     'tue to fri'. Return (start, end, tokens consumed)."""
     token = tokens[i]
 
-    # Day numbers sharing a month: "8-11 dec". Not when a day follows the
-    # month ("14-16 dec 10"), where the numbers are a time range before a
-    # month-first date.
+    # Day numbers sharing a month: "8-11 dec", or with a year: "8-11 dec 2026".
+    # Not when a day follows the month ("14-16 dec 10"), where the numbers are
+    # a time range before a month-first date.
     m = re.match(r'^(\d{1,2})(?:st|nd|rd|th)?[-–](\d{1,2})(?:st|nd|rd|th)?$', token)
-    day_follows = i + 2 < len(tokens) and strip_ordinal(tokens[i + 2]).isdigit()
+    after = tokens[i + 2] if i + 2 < len(tokens) else ''
+    year = int(after) if re.match(r'^\d{4}$', after) else None
+    day = strip_ordinal(after)
+    day_follows = not year and day.isdigit() and 1 <= int(day) <= 31
     if m and i + 1 < len(tokens) and tokens[i + 1].lower() in MONTHS and not day_follows:
         month = MONTHS[tokens[i + 1].lower()]
         first, last = (month, int(m.group(1))), (month, int(m.group(2)))
-        if valid_md(first) and valid_md(last):
+        if year:
+            start, end = on(first, year), on(last, year)
+            if start and end and end >= start:
+                return start, end, 3
+        elif valid_md(first) and valid_md(last):
             placed = place_range(('md', first), ('md', last), week_start)
             if placed:
                 return placed[0], placed[1], 2
