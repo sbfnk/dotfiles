@@ -19,6 +19,11 @@ def log(msg):
         f.write(f"{datetime.now().isoformat()} {msg}\n")
 
 
+def last_day(event: dict) -> datetime:
+    """Last day of an all-day event: its end date for a range, else its date."""
+    return datetime.fromisoformat(event.get('end_date') or event.get('date'))
+
+
 def parse_recurrence_rule(rrule: str, start_dt: datetime) -> dict:
     """Convert RRULE string to Graph API recurrence format."""
     # Parse components from rrule like "FREQ=WEEKLY;BYDAY=MO"
@@ -101,7 +106,7 @@ def create_event_graph_api(event: dict) -> dict:
     flags = event.get('flags', [])
 
     # Determine showAs status
-    if 'wfh' in flags:
+    if 'wfh' in flags or 'elsewhere' in flags:
         show_as = 'workingElsewhere'
     elif 'ooo' in flags or 'outofoffice' in flags:
         show_as = 'oof'
@@ -123,7 +128,7 @@ def create_event_graph_api(event: dict) -> dict:
                 'timeZone': 'Europe/London'
             },
             'end': {
-                'dateTime': (dt + timedelta(days=1)).strftime('%Y-%m-%dT00:00:00'),
+                'dateTime': (last_day(event) + timedelta(days=1)).strftime('%Y-%m-%dT00:00:00'),
                 'timeZone': 'Europe/London'
             },
             'showAs': show_as
@@ -268,6 +273,7 @@ def build_applescript(event: dict) -> str:
     if event.get('all_day'):
         # All-day event - needs both start and end date
         dt = datetime.fromisoformat(event.get('date'))
+        end = last_day(event)
         return f'''
 set startDate to current date
 set day of startDate to {dt.day}
@@ -278,9 +284,9 @@ set minutes of startDate to 0
 set seconds of startDate to 0
 
 set endDate to current date
-set day of endDate to {dt.day}
-set month of endDate to {dt.month}
-set year of endDate to {dt.year}
+set day of endDate to {end.day}
+set month of endDate to {end.month}
+set year of endDate to {end.year}
 set hours of endDate to 23
 set minutes of endDate to 59
 set seconds of endDate to 59
@@ -351,6 +357,9 @@ def build_text_summary(event: dict) -> str:
     title = event.get('title', 'Event')
     date_str = event.get('date_applescript', '')
 
+    if event.get('all_day') and event.get('end_date'):
+        end_str = last_day(event).strftime('%A, %B %-d, %Y')
+        return f"{title} - {date_str} to {end_str} (all day) - {event.get('calendar', 'Calendar')}"
     if event.get('all_day'):
         return f"{title} - {date_str} (all day) - {event.get('calendar', 'Calendar')}"
 
@@ -466,10 +475,11 @@ def build_outlook_applescript(event: dict) -> str:
 
     if event.get('all_day'):
         dt = datetime.fromisoformat(event.get('date'))
+        end = last_day(event)
         return f'''
 tell application "Microsoft Outlook"
     set targetCal to calendar "{calendar}"
-    make new calendar event at targetCal with properties {{subject:"{title}", start time:date "{dt.strftime("%A, %d %B %Y")} 00:00:00", end time:date "{dt.strftime("%A, %d %B %Y")} 23:59:59", all day flag:true, free busy status:{show_as}{location_prop}{url_prop}}}
+    make new calendar event at targetCal with properties {{subject:"{title}", start time:date "{dt.strftime("%A, %d %B %Y")} 00:00:00", end time:date "{end.strftime("%A, %d %B %Y")} 23:59:59", all day flag:true, free busy status:{show_as}{location_prop}{url_prop}}}
 end tell
 '''
     else:
@@ -590,6 +600,8 @@ def main():
     try:
         title = event.get('title', 'Event')
         date_str = datetime.fromisoformat(event.get('date')).strftime('%a %d %b')
+        if event.get('end_date'):
+            date_str += ' – ' + last_day(event).strftime('%a %d %b')
 
         if use_outlook:
             # Use Microsoft Graph API for Outlook calendars

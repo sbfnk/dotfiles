@@ -117,8 +117,14 @@ MONTHS = {
 DEFAULT_DURATION_MINUTES = 50
 
 
-def parse_date(token: str) -> Optional[datetime]:
-    """Parse a date token, return datetime or None."""
+RANGE_WORDS = {'to', 'until', 'till', '-', '–'}
+
+
+def parse_date(token: str, week_start: Optional[datetime] = None) -> Optional[datetime]:
+    """Parse a date token, return datetime or None.
+
+    With week_start (the Monday of "next week"), weekdays fall in that week.
+    """
     token_lower = token.lower()
     today = datetime.now().replace(hour=0, minute=0, second=0, microsecond=0)
 
@@ -129,6 +135,8 @@ def parse_date(token: str) -> Optional[datetime]:
 
     # Weekday
     if token_lower in WEEKDAYS:
+        if week_start:
+            return week_start + timedelta(days=WEEKDAYS[token_lower])
         target_weekday = WEEKDAYS[token_lower]
         current_weekday = today.weekday()
         days_ahead = target_weekday - current_weekday
@@ -198,6 +206,68 @@ def parse_two_token_date(token1: str, token2: str) -> Optional[datetime]:
         except ValueError:
             return None
 
+    return None
+
+
+def parse_date_at(tokens: list, i: int,
+                  week_start: Optional[datetime]) -> Optional[Tuple[datetime, int]]:
+    """Parse a one- or two-token date at tokens[i]; return (date, tokens consumed)."""
+    if i >= len(tokens):
+        return None
+    if i + 1 < len(tokens):
+        two = parse_two_token_date(tokens[i], tokens[i + 1])
+        if two:
+            return two, 2
+    one = parse_date(tokens[i], week_start)
+    if one:
+        return one, 1
+    return None
+
+
+def range_end(start: datetime, end_token: str, end: datetime) -> datetime:
+    """A weekday at the end of a range is the first one on or after the start."""
+    if end_token.lower() in WEEKDAYS:
+        return start + timedelta(days=(end.weekday() - start.weekday()) % 7)
+    return end
+
+
+def parse_date_range(tokens: list, i: int,
+                     week_start: Optional[datetime]) -> Optional[Tuple[datetime, datetime, int]]:
+    """Parse a date range at tokens[i]: 'tue-fri', '8-11 dec', '8 dec to 11 dec',
+    'tue to fri'. Return (start, end, tokens consumed)."""
+    token = tokens[i]
+
+    # Day numbers sharing a month: "8-11 dec"
+    m = re.match(r'^(\d{1,2})(?:st|nd|rd|th)?[-–](\d{1,2})(?:st|nd|rd|th)?$', token)
+    if m and i + 1 < len(tokens) and tokens[i + 1].lower() in MONTHS:
+        start = parse_two_token_date(m.group(1), tokens[i + 1])
+        end = parse_two_token_date(m.group(2), tokens[i + 1])
+        if start and end and end >= start:
+            return start, end, 2
+
+    # Single token with a dash: "tue-fri", "8/12-11/12"
+    if '-' in token or '–' in token:
+        parts = re.split(r'[-–]', token)
+        if len(parts) == 2:
+            start = parse_date(parts[0], week_start)
+            end = parse_date(parts[1], week_start)
+            if start and end:
+                end = range_end(start, parts[1], end)
+                if end >= start:
+                    return start, end, 1
+
+    # Separate tokens: "<date> to <date>"
+    first = parse_date_at(tokens, i, week_start)
+    if first:
+        start, used = first
+        j = i + used
+        if j < len(tokens) and tokens[j].lower() in RANGE_WORDS:
+            second = parse_date_at(tokens, j + 1, week_start)
+            if second:
+                end, used2 = second
+                end = range_end(start, tokens[j + 1], end)
+                if end >= start:
+                    return start, end, j + 1 + used2 - i
     return None
 
 
@@ -591,8 +661,18 @@ def parse_input(query: str) -> dict:
     if is_wfh:
         tokens = tokens[1:]
 
+    # "next week": weekdays fall in the week starting next Monday
+    week_start = None
+    for k in range(len(tokens) - 1):
+        if tokens[k].lower() == 'next' and tokens[k + 1].lower() == 'week':
+            today = datetime.now().replace(hour=0, minute=0, second=0, microsecond=0)
+            week_start = today + timedelta(days=7 - today.weekday())
+            tokens = tokens[:k] + tokens[k + 2:]
+            break
+
     # Parse tokens
     date = None
+    end_date = None
     start_time = None
     end_time = None
     duration_minutes = None
@@ -644,6 +724,14 @@ def parse_input(query: str) -> dict:
             i += consumed
             continue
 
+        # Date range: "tue-fri", "8-11 dec", "tue to fri"
+        if not date:
+            date_range = parse_date_range(tokens, i, week_start)
+            if date_range:
+                date, end_date, consumed = date_range
+                i += consumed
+                continue
+
         # Two-token date: "4 March", "March 4"
         if not date and i + 1 < len(tokens):
             two_token_date = parse_two_token_date(token, tokens[i + 1])
@@ -653,7 +741,7 @@ def parse_input(query: str) -> dict:
                 continue
 
         # Single-token date
-        parsed_date = parse_date(token)
+        parsed_date = parse_date(token, week_start)
         if parsed_date and not date:
             date = parsed_date
             i += 1
@@ -736,17 +824,35 @@ def parse_input(query: str) -> dict:
         i += 1
 
     # Build title
-    title = ' '.join(title_parts) if title_parts else ('WFH' if is_wfh else 'Event')
+    if title_parts:
+        title = ' '.join(title_parts)
+    elif is_wfh:
+        title = 'WFH'
+    elif 'ooo' in flags or 'outofoffice' in flags:
+        title = 'OOO'
+    else:
+        title = 'Event'
 
     # Defaults
     if not date:
+        if week_start:
+            raise ValueError('"next week" needs a day, e.g. "next week tue-fri"')
         date = datetime.now().replace(hour=0, minute=0, second=0, microsecond=0)
 
+    if end_date == date:
+        end_date = None
+    if end_date and start_time:
+        raise ValueError('Date ranges are for all-day events only')
+
     if is_wfh:
-        # All-day event
+        # The leading "wfh" was stripped above; keep it as a flag so the
+        # event shows as working elsewhere.
+        if 'wfh' not in flags:
+            flags.append('wfh')
         return {
             'title': 'WFH' if not title_parts else title,
             'date': date,
+            'end_date': end_date,
             'all_day': True,
             'calendar': calendar or 'Work',
             'flags': flags,
@@ -783,6 +889,7 @@ def parse_input(query: str) -> dict:
         return {
             'title': title,
             'date': date,
+            'end_date': end_date,
             'all_day': True,
             'calendar': calendar or 'Work',
             'flags': flags,
@@ -817,7 +924,10 @@ def build_subtitle(event: dict) -> str:
     """Build Alfred subtitle showing parsed event."""
     date_str = format_date_display(event['date'])
 
-    if event['all_day']:
+    if event['all_day'] and event.get('end_date'):
+        end_str = format_date_display(event['end_date'])
+        parts = [f"All-day {date_str} → {end_str}", event['calendar']]
+    elif event['all_day']:
         parts = [f"All-day on {date_str}", event['calendar']]
     else:
         time_str = f"{event['start_time']}"
@@ -865,6 +975,8 @@ def main():
         event_json = event.copy()
         event_json['date'] = event['date'].isoformat()
         event_json['date_applescript'] = format_date_for_applescript(event['date'])
+        if event.get('end_date'):
+            event_json['end_date'] = event['end_date'].isoformat()
 
         title_display = event['title']
         if event.get('tentative'):

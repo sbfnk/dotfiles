@@ -6,6 +6,7 @@ Natural language calendar entry for Alfred with Microsoft Graph API support.
 
 - Natural language parsing: `lunch at Starbucks tomorrow 2pm for 1 hour`
 - Date formats: `friday`, `4 March`, `tomorrow`, `2026-03-04`
+- Date ranges (all-day): `tue-fri`, `next week tue-fri`, `15-18 dec`, `15 dec to 18 dec`
 - Time formats: `3pm`, `14:00`, `noon`, time ranges `2pm-4pm`
 - Duration: `for 2 hours`, `for 30 minutes`
 - Location: `at Conference Room A` or `loc:"Long Location Name"`
@@ -14,6 +15,7 @@ Natural language calendar entry for Alfred with Microsoft Graph API support.
 - Notes & URLs: `notes: Bring laptop`, `url: https://zoom.us/j/123`
 - Recurrence: `every monday`, `every day`
 - Flags: `zoom`, `teams`, `tentative`, `free`, `wfh`, `ooo`
+- Working elsewhere: start with `wfh` (titled "WFH" unless you give a title) or add `wfh` or `elsewhere` anywhere; `ooo` shows as out of office (titled "OOO" unless you give a title)
 
 ## Setup
 
@@ -71,6 +73,8 @@ lunch at Starbucks tomorrow 1pm
 #work project review at Room 301 4 March 2pm for 2 hours
 team sync every monday at 10am with 15min alert
 zoom call tomorrow 3pm notes: Quarterly review
+wfh friday
+wfh Berlin next week tue-fri
 ```
 
 ## Dependencies
