@@ -729,7 +729,7 @@ def parse_input(query: str) -> dict:
             continue
 
         # Attendee: "+alex" (alias from config) or "+name@example.org"
-        if re.match(r'^\+[\w.@-]+$', token):
+        if re.match(r'^\+[A-Za-z][\w.@-]*$', token):
             attendees.append(token[1:])
             i += 1
             continue
