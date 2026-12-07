@@ -681,10 +681,14 @@ def parse_input(query: str) -> dict:
     if is_wfh:
         tokens = tokens[1:]
 
-    # "next week": weekdays fall in the week starting next Monday
+    # "next week" followed by a weekday or weekday range ("next week tue-fri"):
+    # the weekdays fall in the week starting next Monday. Anywhere else the
+    # words stay in the title.
     week_start = None
-    for k in range(len(tokens) - 1):
-        if tokens[k].lower() == 'next' and tokens[k + 1].lower() == 'week':
+    for k in range(len(tokens) - 2):
+        after = re.split(r'[-–]', tokens[k + 2].lower())[0]
+        if (tokens[k].lower() == 'next' and tokens[k + 1].lower() == 'week'
+                and after in WEEKDAYS):
             today = datetime.now().replace(hour=0, minute=0, second=0, microsecond=0)
             week_start = today + timedelta(days=7 - today.weekday())
             tokens = tokens[:k] + tokens[k + 2:]
@@ -862,8 +866,6 @@ def parse_input(query: str) -> dict:
 
     # Defaults
     if not date:
-        if week_start:
-            raise ValueError('"next week" needs a day, e.g. "next week tue-fri"')
         date = datetime.now().replace(hour=0, minute=0, second=0, microsecond=0)
 
     if end_date == date:
