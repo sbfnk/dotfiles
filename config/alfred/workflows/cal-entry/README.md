@@ -14,6 +14,7 @@ Natural language calendar entry for Alfred with Microsoft Graph API support.
 - Alerts: `with 30min alert`, `alert 1 hour before`
 - Notes & URLs: `notes: Bring laptop`, `url: https://zoom.us/j/123`
 - Recurrence: `every monday`, `every day`
+- Attendees (Outlook calendars only; Outlook emails them an invitation): `+alex` from `attendee_aliases` in the config, or `+alex@example.org`
 - Flags: `zoom`, `teams`, `tentative`, `free`, `wfh`, `ooo`
 - Working elsewhere: start with `wfh` (titled "WFH" unless you give a title) or add `wfh` or `elsewhere` anywhere; `ooo` shows as out of office (titled "OOO" unless you give a title)
 
@@ -74,7 +75,7 @@ lunch at Starbucks tomorrow 1pm
 team sync every monday at 10am with 15min alert
 zoom call tomorrow 3pm notes: Quarterly review
 wfh friday
-wfh Berlin next week tue-fri
+wfh Berlin next week tue-fri +alex
 ```
 
 ## Dependencies

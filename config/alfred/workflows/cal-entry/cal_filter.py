@@ -682,6 +682,7 @@ def parse_input(query: str) -> dict:
     recurrence = None
     alerts = []
     flags = []
+    attendees = []
     title_parts = []
 
     i = 0
@@ -700,6 +701,12 @@ def parse_input(query: str) -> dict:
         loc = parse_location(token)
         if loc and not location:
             location = loc
+            i += 1
+            continue
+
+        # Attendee: "+alex" (alias from config) or "+name@example.org"
+        if re.match(r'^\+[\w.@-]+$', token):
+            attendees.append(token[1:])
             i += 1
             continue
 
@@ -862,6 +869,7 @@ def parse_input(query: str) -> dict:
             'notes': notes,
             'recurrence': recurrence,
             'alerts': sorted(set(alerts)) if alerts else None,
+            'attendees': attendees,
         }
 
     # Calculate end time from duration if provided (overrides default duration)
@@ -899,6 +907,7 @@ def parse_input(query: str) -> dict:
             'notes': notes,
             'recurrence': recurrence,
             'alerts': sorted(set(alerts)) if alerts else None,
+            'attendees': attendees,
         }
 
     return {
@@ -917,6 +926,7 @@ def parse_input(query: str) -> dict:
         'notes': notes,
         'recurrence': recurrence,
         'alerts': sorted(set(alerts)) if alerts else None,
+        'attendees': attendees,
     }
 
 
@@ -949,6 +959,8 @@ def build_subtitle(event: dict) -> str:
         parts.append('🔗')
     if event.get('location'):
         parts.append('📍')
+    if event.get('attendees'):
+        parts.append('👤 ' + ', '.join(event['attendees']))
 
     return ' • '.join(parts)
 

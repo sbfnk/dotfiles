@@ -6,5 +6,8 @@
   },
   "default_calendar": "Work",
   "zoom_url": "https://zoom.us/j/YOUR_PERSONAL_ROOM",
-  "outlook_calendars": ["Calendar"]
+  "outlook_calendars": ["Calendar"],
+  "attendee_aliases": {
+    "alex": "Alex Example <alex@example.org>"
+  }
 }

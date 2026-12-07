@@ -5,6 +5,7 @@ Takes JSON payload and creates event via Graph API (Outlook) or AppleScript (App
 """
 
 import json
+import re
 import subprocess
 import sys
 import os
@@ -197,6 +198,13 @@ def create_event_graph_api(event: dict) -> dict:
         event_data['isReminderOn'] = True
         # Graph API only supports one reminder, use the earliest
         event_data['reminderMinutesBeforeStart'] = min(alerts)
+
+    attendees = resolve_attendees(event.get('attendees') or [])
+    if attendees:
+        # Graph sends each attendee an invitation when the event is created.
+        event_data['attendees'] = [
+            {'emailAddress': a, 'type': 'required'} for a in attendees
+        ]
 
     headers = {
         'Authorization': f'Bearer {token}',
@@ -442,6 +450,21 @@ CALENDAR_ALIASES = CONFIG.get('calendar_aliases', {})
 ZOOM_URL = CONFIG.get('zoom_url', '')
 # Calendars that should use Outlook instead of Apple Calendar
 OUTLOOK_CALENDARS = CONFIG.get('outlook_calendars', ['Calendar', 'Work'])
+# "+alias" -> "Name <address>" or "address"
+ATTENDEE_ALIASES = CONFIG.get('attendee_aliases', {})
+
+
+def resolve_attendees(names: list) -> list:
+    """Turn +alias or +address tokens into Graph emailAddress objects."""
+    resolved = []
+    for name in names:
+        entry = ATTENDEE_ALIASES.get(name.lower(), name)
+        match = re.match(r'^\s*(.*?)\s*<([^>]+)>\s*$', entry)
+        display, address = (match.group(1), match.group(2)) if match else ('', entry)
+        if '@' not in address:
+            raise RuntimeError(f"Unknown attendee '+{name}': add it to attendee_aliases")
+        resolved.append({'address': address, 'name': display or address})
+    return resolved
 
 
 def build_outlook_applescript(event: dict) -> str:
@@ -609,6 +632,8 @@ def main():
             result = create_event_graph_api(event)
             log(f"Graph API result: {result.get('id', 'no id')}")
         else:
+            if event.get('attendees'):
+                raise RuntimeError("Attendees need an Outlook calendar")
             # Use AppleScript for Apple Calendar
             script = build_applescript(event)
             log(f"AppleScript:\n{script}")
@@ -626,6 +651,8 @@ def main():
         else:
             time_str = f"{event.get('start_time')}-{event.get('end_time')}"
             details = f"{title}\n{date_str} {time_str} • {matched_calendar}"
+        if event.get('attendees'):
+            details += ' • invited ' + ', '.join(event['attendees'])
         log(f"Success: {details}")
         notify("Event Created", details, sound=False)
 
