@@ -209,54 +209,118 @@ def parse_two_token_date(token1: str, token2: str) -> Optional[datetime]:
     return None
 
 
-def parse_date_at(tokens: list, i: int,
-                  week_start: Optional[datetime]) -> Optional[Tuple[datetime, int]]:
-    """Parse a one- or two-token date at tokens[i]; return (date, tokens consumed)."""
+# Longest span a range may have when a date in it was given without a year. A
+# range written backwards ("10-3 dec") can only be placed as one running for
+# most of a year; real trips and holidays run for days or weeks.
+MAX_YEARLESS_SPAN = timedelta(days=183)
+
+
+def range_part(tokens: list, i: int, week_start: Optional[datetime]):
+    """Parse one end of a range at tokens[i].
+
+    Return ((kind, value), tokens consumed) or None. kind is 'md' for a date
+    without a year (value (month, day)), 'weekday' (value 0-6, only meaningful
+    at the end of a range) or 'fixed' (value a datetime the user pinned down:
+    today, tomorrow, a weekday at the start, or yyyy-mm-dd).
+    """
     if i >= len(tokens):
         return None
     if i + 1 < len(tokens):
-        two = parse_two_token_date(tokens[i], tokens[i + 1])
-        if two:
-            return two, 2
-    one = parse_date(tokens[i], week_start)
-    if one:
-        return one, 1
+        t1, t2 = strip_ordinal(tokens[i]), strip_ordinal(tokens[i + 1])
+        if t1.isdigit() and t2 in MONTHS:
+            md = (MONTHS[t2], int(t1))
+        elif t1 in MONTHS and t2.isdigit():
+            md = (MONTHS[t1], int(t2))
+        else:
+            md = None
+        if md and valid_md(md):
+            return ('md', md), 2
+    token = tokens[i]
+    m = re.match(r'^(\d{1,2})[./](\d{1,2})$', token)
+    if m:
+        md = (int(m.group(2)), int(m.group(1)))
+        return (('md', md), 1) if valid_md(md) else None
+    if token.lower() in WEEKDAYS:
+        return ('weekday', WEEKDAYS[token.lower()]), 1
+    fixed = parse_date(token, week_start)
+    if fixed:
+        return ('fixed', fixed), 1
     return None
 
 
-def range_end(start: datetime, end_token: str, end: datetime) -> datetime:
-    """A weekday at the end of a range is the first one on or after the start."""
-    if end_token.lower() in WEEKDAYS:
-        return start + timedelta(days=(end.weekday() - start.weekday()) % 7)
-    return end
+def weekday_date(weekday: int, week_start: Optional[datetime]) -> datetime:
+    """The date of a weekday, the same way parse_date reads a weekday name."""
+    if week_start:
+        return week_start + timedelta(days=weekday)
+    today = datetime.now().replace(hour=0, minute=0, second=0, microsecond=0)
+    days_ahead = (weekday - today.weekday()) % 7 or 7
+    return today + timedelta(days=days_ahead)
 
 
-# Longest span a range may have when its start is pulled back a year. A backwards
-# range ("5-3 dec") pulled back would run for almost a year; one that has
-# already begun or crosses new year runs for days or weeks.
-MAX_PULLED_BACK_SPAN = timedelta(days=183)
+def valid_md(md: Tuple[int, int]) -> bool:
+    try:
+        datetime(2000, md[0], md[1])  # a leap year, so 29 Feb counts
+        return True
+    except ValueError:
+        return False
 
 
-def range_start(start: datetime, end: datetime, start_token: str = '') -> datetime:
-    """Put the start in the end's year when a past start was moved to next year.
+def on(md: Tuple[int, int], year: int) -> Optional[datetime]:
+    try:
+        return datetime(year, md[0], md[1])
+    except ValueError:
+        return None
 
-    Dates without a year are moved to next year once they have passed, one at a
-    time, so a range that has already begun would otherwise start after it ends.
-    A range written backwards cannot be told apart from that by its dates alone,
-    so the start is pulled back only when the result is a plausible span. A
-    start given with its year (start_token "yyyy-mm-dd") was never moved.
+
+def place_range(first, last, week_start: Optional[datetime]) -> Optional[Tuple[datetime, datetime]]:
+    """Turn two parsed range ends into (start, end) dates, or None.
+
+    Dates the user pinned down stay as given. A date without a year goes in the
+    year that makes the range not yet over, taking the earliest such year, so a
+    range that has begun or crosses new year is placed whole. An end without a
+    year is the first such day on or after the start, and a weekday at the end
+    is the first one on or after the start.
     """
-    if re.match(r'^\d{4}-\d{2}-\d{2}$', start_token):
-        return start
-    this_year = datetime.now().year
-    if start > end and start.year > this_year:
-        try:
-            earlier = start.replace(year=start.year - 1)
-        except ValueError:
-            return start
-        if earlier <= end and end - earlier <= MAX_PULLED_BACK_SPAN:
-            return earlier
-    return start
+    today = datetime.now().replace(hour=0, minute=0, second=0, microsecond=0)
+    (start_kind, start_value), (end_kind, end_value) = first, last
+    if start_kind == 'weekday':
+        start_kind, start_value = 'fixed', weekday_date(start_value, week_start)
+
+    def end_after(start: datetime) -> Optional[datetime]:
+        if end_kind == 'fixed':
+            return end_value
+        if end_kind == 'weekday':
+            return start + timedelta(days=(end_value - start.weekday()) % 7)
+        for year in (start.year, start.year + 1):
+            end = on(end_value, year)
+            if end and end >= start:
+                return end
+        return None
+
+    if start_kind == 'fixed':
+        start, end = start_value, end_after(start_value)
+    elif end_kind == 'fixed':
+        # The latest such day on or before the pinned end.
+        start, end = None, end_value
+        for year in (end.year, end.year - 1):
+            candidate = on(start_value, year)
+            if candidate and candidate <= end:
+                start = candidate
+                break
+    else:
+        start = end = None
+        for year in (today.year - 1, today.year, today.year + 1):
+            candidate = on(start_value, year)
+            candidate_end = candidate and end_after(candidate)
+            if candidate_end and candidate_end >= today:
+                start, end = candidate, candidate_end
+                break
+
+    if not start or not end or end < start:
+        return None
+    if 'md' in (start_kind, end_kind) and end - start > MAX_YEARLESS_SPAN:
+        return None
+    return start, end
 
 
 def parse_date_range(tokens: list, i: int,
@@ -268,38 +332,33 @@ def parse_date_range(tokens: list, i: int,
     # Day numbers sharing a month: "8-11 dec"
     m = re.match(r'^(\d{1,2})(?:st|nd|rd|th)?[-–](\d{1,2})(?:st|nd|rd|th)?$', token)
     if m and i + 1 < len(tokens) and tokens[i + 1].lower() in MONTHS:
-        start = parse_two_token_date(m.group(1), tokens[i + 1])
-        end = parse_two_token_date(m.group(2), tokens[i + 1])
-        if start and end:
-            start = range_start(start, end)
-            if end >= start:
-                return start, end, 2
+        month = MONTHS[tokens[i + 1].lower()]
+        first, last = (month, int(m.group(1))), (month, int(m.group(2)))
+        if valid_md(first) and valid_md(last):
+            placed = place_range(('md', first), ('md', last), week_start)
+            if placed:
+                return placed[0], placed[1], 2
 
     # Single token with a dash: "tue-fri", "8/12-11/12"
     if '-' in token or '–' in token:
         parts = re.split(r'[-–]', token)
         if len(parts) == 2:
-            start = parse_date(parts[0], week_start)
-            end = parse_date(parts[1], week_start)
-            if start and end:
-                end = range_end(start, parts[1], end)
-                start = range_start(start, end, parts[0])
-                if end >= start:
-                    return start, end, 1
+            first, last = range_part([parts[0]], 0, week_start), range_part([parts[1]], 0, week_start)
+            if first and last:
+                placed = place_range(first[0], last[0], week_start)
+                if placed:
+                    return placed[0], placed[1], 1
 
     # Separate tokens: "<date> to <date>"
-    first = parse_date_at(tokens, i, week_start)
+    first = range_part(tokens, i, week_start)
     if first:
-        start, used = first
-        j = i + used
+        j = i + first[1]
         if j < len(tokens) and tokens[j].lower() in RANGE_WORDS:
-            second = parse_date_at(tokens, j + 1, week_start)
-            if second:
-                end, used2 = second
-                end = range_end(start, tokens[j + 1], end)
-                start = range_start(start, end, tokens[i])
-                if end >= start:
-                    return start, end, j + 1 + used2 - i
+            last = range_part(tokens, j + 1, week_start)
+            if last:
+                placed = place_range(first[0], last[0], week_start)
+                if placed:
+                    return placed[0], placed[1], j + 1 + last[1] - i
     return None
 
 
