@@ -146,7 +146,7 @@ persistent-workspaces = ['1', '2', '3', '4', '5', '6', '7', '8', '9']
     s = ['exec-and-forget open /Applications/Slack.app', 'mode main']
     v = ['exec-and-forget open /Applications/Visual\ Studio\ Code.app', 'mode main']
     z = ['exec-and-forget open /Applications/Zen.app', 'mode main']
-    space = ['exec-and-forget open /Applications/kitty.app', 'mode main']
+    space = ['workspace 2', 'exec-and-forget open /Applications/kitty.app', 'mode main']
 
 # === Mail mode (sync mail, spinner shows in sketchybar) ===
 # Keys mirror the notmuch search_key of each account in
