@@ -231,11 +231,19 @@ def range_end(start: datetime, end_token: str, end: datetime) -> datetime:
     return end
 
 
+# Longest span a range may have when its start is pulled back a year. A backwards
+# range ("5-3 dec") pulled back would run for almost a year; one that has
+# already begun or crosses new year runs for days or weeks.
+MAX_PULLED_BACK_SPAN = timedelta(days=183)
+
+
 def range_start(start: datetime, end: datetime) -> datetime:
     """Put the start in the end's year when a past start was moved to next year.
 
     Dates without a year are moved to next year once they have passed, one at a
     time, so a range that has already begun would otherwise start after it ends.
+    A range written backwards cannot be told apart from that by its dates alone,
+    so the start is pulled back only when the result is a plausible span.
     """
     this_year = datetime.now().year
     if start > end and start.year > this_year:
@@ -243,7 +251,7 @@ def range_start(start: datetime, end: datetime) -> datetime:
             earlier = start.replace(year=start.year - 1)
         except ValueError:
             return start
-        if earlier <= end:
+        if earlier <= end and end - earlier <= MAX_PULLED_BACK_SPAN:
             return earlier
     return start
 
