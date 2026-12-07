@@ -451,7 +451,7 @@ ZOOM_URL = CONFIG.get('zoom_url', '')
 # Calendars that should use Outlook instead of Apple Calendar
 OUTLOOK_CALENDARS = CONFIG.get('outlook_calendars', ['Calendar', 'Work'])
 # "+alias" -> "Name <address>" or "address"
-ATTENDEE_ALIASES = CONFIG.get('attendee_aliases', {})
+ATTENDEE_ALIASES = {k.lower(): v for k, v in CONFIG.get('attendee_aliases', {}).items()}
 
 
 def resolve_attendees(names: list) -> list:
