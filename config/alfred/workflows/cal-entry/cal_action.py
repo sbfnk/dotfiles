@@ -5,6 +5,7 @@ Takes JSON payload and creates event via Graph API (Outlook) or AppleScript (App
 """
 
 import json
+import re
 import subprocess
 import sys
 import os
@@ -17,6 +18,11 @@ def log(msg):
     os.makedirs(os.path.dirname(LOG_FILE), exist_ok=True)
     with open(LOG_FILE, "a") as f:
         f.write(f"{datetime.now().isoformat()} {msg}\n")
+
+
+def last_day(event: dict) -> datetime:
+    """Last day of an all-day event: its end date for a range, else its date."""
+    return datetime.fromisoformat(event.get('end_date') or event.get('date'))
 
 
 def parse_recurrence_rule(rrule: str, start_dt: datetime) -> dict:
@@ -101,7 +107,7 @@ def create_event_graph_api(event: dict) -> dict:
     flags = event.get('flags', [])
 
     # Determine showAs status
-    if 'wfh' in flags:
+    if 'wfh' in flags or 'elsewhere' in flags:
         show_as = 'workingElsewhere'
     elif 'ooo' in flags or 'outofoffice' in flags:
         show_as = 'oof'
@@ -123,7 +129,7 @@ def create_event_graph_api(event: dict) -> dict:
                 'timeZone': 'Europe/London'
             },
             'end': {
-                'dateTime': (dt + timedelta(days=1)).strftime('%Y-%m-%dT00:00:00'),
+                'dateTime': (last_day(event) + timedelta(days=1)).strftime('%Y-%m-%dT00:00:00'),
                 'timeZone': 'Europe/London'
             },
             'showAs': show_as
@@ -192,6 +198,13 @@ def create_event_graph_api(event: dict) -> dict:
         event_data['isReminderOn'] = True
         # Graph API only supports one reminder, use the earliest
         event_data['reminderMinutesBeforeStart'] = min(alerts)
+
+    attendees = resolve_attendees(event.get('attendees') or [])
+    if attendees:
+        # Graph sends each attendee an invitation when the event is created.
+        event_data['attendees'] = [
+            {'emailAddress': a, 'type': 'required'} for a in attendees
+        ]
 
     headers = {
         'Authorization': f'Bearer {token}',
@@ -268,6 +281,7 @@ def build_applescript(event: dict) -> str:
     if event.get('all_day'):
         # All-day event - needs both start and end date
         dt = datetime.fromisoformat(event.get('date'))
+        end = last_day(event)
         return f'''
 set startDate to current date
 set day of startDate to {dt.day}
@@ -278,9 +292,9 @@ set minutes of startDate to 0
 set seconds of startDate to 0
 
 set endDate to current date
-set day of endDate to {dt.day}
-set month of endDate to {dt.month}
-set year of endDate to {dt.year}
+set day of endDate to {end.day}
+set month of endDate to {end.month}
+set year of endDate to {end.year}
 set hours of endDate to 23
 set minutes of endDate to 59
 set seconds of endDate to 59
@@ -351,6 +365,9 @@ def build_text_summary(event: dict) -> str:
     title = event.get('title', 'Event')
     date_str = event.get('date_applescript', '')
 
+    if event.get('all_day') and event.get('end_date'):
+        end_str = last_day(event).strftime('%A, %B %-d, %Y')
+        return f"{title} - {date_str} to {end_str} (all day) - {event.get('calendar', 'Calendar')}"
     if event.get('all_day'):
         return f"{title} - {date_str} (all day) - {event.get('calendar', 'Calendar')}"
 
@@ -433,6 +450,21 @@ CALENDAR_ALIASES = CONFIG.get('calendar_aliases', {})
 ZOOM_URL = CONFIG.get('zoom_url', '')
 # Calendars that should use Outlook instead of Apple Calendar
 OUTLOOK_CALENDARS = CONFIG.get('outlook_calendars', ['Calendar', 'Work'])
+# "+alias" -> "Name <address>" or "address"
+ATTENDEE_ALIASES = {k.lower(): v for k, v in CONFIG.get('attendee_aliases', {}).items()}
+
+
+def resolve_attendees(names: list) -> list:
+    """Turn +alias or +address tokens into Graph emailAddress objects."""
+    resolved = []
+    for name in names:
+        entry = ATTENDEE_ALIASES.get(name.lower(), name)
+        match = re.match(r'^\s*(.*?)\s*<([^>]+)>\s*$', entry)
+        display, address = (match.group(1), match.group(2)) if match else ('', entry)
+        if '@' not in address:
+            raise RuntimeError(f"Unknown attendee '+{name}': add it to attendee_aliases")
+        resolved.append({'address': address, 'name': display or address})
+    return resolved
 
 
 def build_outlook_applescript(event: dict) -> str:
@@ -466,10 +498,11 @@ def build_outlook_applescript(event: dict) -> str:
 
     if event.get('all_day'):
         dt = datetime.fromisoformat(event.get('date'))
+        end = last_day(event)
         return f'''
 tell application "Microsoft Outlook"
     set targetCal to calendar "{calendar}"
-    make new calendar event at targetCal with properties {{subject:"{title}", start time:date "{dt.strftime("%A, %d %B %Y")} 00:00:00", end time:date "{dt.strftime("%A, %d %B %Y")} 23:59:59", all day flag:true, free busy status:{show_as}{location_prop}{url_prop}}}
+    make new calendar event at targetCal with properties {{subject:"{title}", start time:date "{dt.strftime("%A, %d %B %Y")} 00:00:00", end time:date "{end.strftime("%A, %d %B %Y")} 23:59:59", all day flag:true, free busy status:{show_as}{location_prop}{url_prop}}}
 end tell
 '''
     else:
@@ -590,6 +623,8 @@ def main():
     try:
         title = event.get('title', 'Event')
         date_str = datetime.fromisoformat(event.get('date')).strftime('%a %d %b')
+        if event.get('end_date'):
+            date_str += ' – ' + last_day(event).strftime('%a %d %b')
 
         if use_outlook:
             # Use Microsoft Graph API for Outlook calendars
@@ -597,6 +632,8 @@ def main():
             result = create_event_graph_api(event)
             log(f"Graph API result: {result.get('id', 'no id')}")
         else:
+            if event.get('attendees'):
+                raise RuntimeError("Attendees need an Outlook calendar")
             # Use AppleScript for Apple Calendar
             script = build_applescript(event)
             log(f"AppleScript:\n{script}")
@@ -614,6 +651,8 @@ def main():
         else:
             time_str = f"{event.get('start_time')}-{event.get('end_time')}"
             details = f"{title}\n{date_str} {time_str} • {matched_calendar}"
+        if event.get('attendees'):
+            details += ' • invited ' + ', '.join(event['attendees'])
         log(f"Success: {details}")
         notify("Event Created", details, sound=False)
 

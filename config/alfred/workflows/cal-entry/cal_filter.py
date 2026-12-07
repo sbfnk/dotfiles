@@ -117,8 +117,14 @@ MONTHS = {
 DEFAULT_DURATION_MINUTES = 50
 
 
-def parse_date(token: str) -> Optional[datetime]:
-    """Parse a date token, return datetime or None."""
+RANGE_WORDS = {'to', 'until', 'till', '-', '–'}
+
+
+def parse_date(token: str, week_start: Optional[datetime] = None) -> Optional[datetime]:
+    """Parse a date token, return datetime or None.
+
+    With week_start (the Monday of "next week"), weekdays fall in that week.
+    """
     token_lower = token.lower()
     today = datetime.now().replace(hour=0, minute=0, second=0, microsecond=0)
 
@@ -129,6 +135,8 @@ def parse_date(token: str) -> Optional[datetime]:
 
     # Weekday
     if token_lower in WEEKDAYS:
+        if week_start:
+            return week_start + timedelta(days=WEEKDAYS[token_lower])
         target_weekday = WEEKDAYS[token_lower]
         current_weekday = today.weekday()
         days_ahead = target_weekday - current_weekday
@@ -198,6 +206,169 @@ def parse_two_token_date(token1: str, token2: str) -> Optional[datetime]:
         except ValueError:
             return None
 
+    return None
+
+
+# Longest span a range may have when a date in it was given without a year. A
+# range written backwards ("10-3 dec") can only be placed as one running for
+# most of a year; real trips and holidays run for days or weeks.
+MAX_YEARLESS_SPAN = timedelta(days=183)
+
+
+def range_part(tokens: list, i: int, week_start: Optional[datetime]):
+    """Parse one end of a range at tokens[i].
+
+    Return ((kind, value), tokens consumed) or None. kind is 'md' for a date
+    without a year (value (month, day)), 'weekday' (value 0-6, only meaningful
+    at the end of a range) or 'fixed' (value a datetime the user pinned down:
+    today, tomorrow, a weekday at the start, or yyyy-mm-dd).
+    """
+    if i >= len(tokens):
+        return None
+    if i + 1 < len(tokens):
+        t1, t2 = strip_ordinal(tokens[i]), strip_ordinal(tokens[i + 1])
+        if t1.isdigit() and t2 in MONTHS:
+            md = (MONTHS[t2], int(t1))
+        elif t1 in MONTHS and t2.isdigit():
+            md = (MONTHS[t1], int(t2))
+        else:
+            md = None
+        if md and valid_md(md):
+            return ('md', md), 2
+    token = tokens[i]
+    m = re.match(r'^(\d{1,2})[./](\d{1,2})$', token)
+    if m:
+        md = (int(m.group(2)), int(m.group(1)))
+        return (('md', md), 1) if valid_md(md) else None
+    if token.lower() in WEEKDAYS:
+        return ('weekday', WEEKDAYS[token.lower()]), 1
+    fixed = parse_date(token, week_start)
+    if fixed:
+        return ('fixed', fixed), 1
+    return None
+
+
+def weekday_date(weekday: int, week_start: Optional[datetime]) -> datetime:
+    """The date of a weekday, the same way parse_date reads a weekday name."""
+    if week_start:
+        return week_start + timedelta(days=weekday)
+    today = datetime.now().replace(hour=0, minute=0, second=0, microsecond=0)
+    days_ahead = (weekday - today.weekday()) % 7 or 7
+    return today + timedelta(days=days_ahead)
+
+
+def valid_md(md: Tuple[int, int]) -> bool:
+    try:
+        datetime(2000, md[0], md[1])  # a leap year, so 29 Feb counts
+        return True
+    except ValueError:
+        return False
+
+
+def on(md: Tuple[int, int], year: int) -> Optional[datetime]:
+    try:
+        return datetime(year, md[0], md[1])
+    except ValueError:
+        return None
+
+
+def place_range(first, last, week_start: Optional[datetime]) -> Optional[Tuple[datetime, datetime]]:
+    """Turn two parsed range ends into (start, end) dates, or None.
+
+    Dates the user pinned down stay as given. A date without a year goes in the
+    year that makes the range not yet over, taking the earliest such year, so a
+    range that has begun or crosses new year is placed whole. An end without a
+    year is the first such day on or after the start, and a weekday at the end
+    is the first one on or after the start.
+    """
+    today = datetime.now().replace(hour=0, minute=0, second=0, microsecond=0)
+    (start_kind, start_value), (end_kind, end_value) = first, last
+    if start_kind == 'weekday':
+        start_kind, start_value = 'fixed', weekday_date(start_value, week_start)
+
+    def end_after(start: datetime) -> Optional[datetime]:
+        if end_kind == 'fixed':
+            return end_value
+        if end_kind == 'weekday':
+            return start + timedelta(days=(end_value - start.weekday()) % 7)
+        for year in (start.year, start.year + 1):
+            end = on(end_value, year)
+            if end and end >= start:
+                return end
+        return None
+
+    if start_kind == 'fixed':
+        start, end = start_value, end_after(start_value)
+    elif end_kind == 'fixed':
+        # The latest such day on or before the pinned end.
+        start, end = None, end_value
+        for year in (end.year, end.year - 1):
+            candidate = on(start_value, year)
+            if candidate and candidate <= end:
+                start = candidate
+                break
+    else:
+        start = end = None
+        for year in (today.year - 1, today.year, today.year + 1):
+            candidate = on(start_value, year)
+            candidate_end = candidate and end_after(candidate)
+            if candidate_end and candidate_end >= today:
+                start, end = candidate, candidate_end
+                break
+
+    if not start or not end or end < start:
+        return None
+    if 'md' in (start_kind, end_kind) and end - start > MAX_YEARLESS_SPAN:
+        return None
+    return start, end
+
+
+def parse_date_range(tokens: list, i: int,
+                     week_start: Optional[datetime]) -> Optional[Tuple[datetime, datetime, int]]:
+    """Parse a date range at tokens[i]: 'tue-fri', '8-11 dec', '8 dec to 11 dec',
+    'tue to fri'. Return (start, end, tokens consumed)."""
+    token = tokens[i]
+
+    # Day numbers sharing a month: "8-11 dec", or with a year: "8-11 dec 2026".
+    # Not when a day follows the month ("14-16 dec 10"), where the numbers are
+    # a time range before a month-first date.
+    m = re.match(r'^(\d{1,2})(?:st|nd|rd|th)?[-–](\d{1,2})(?:st|nd|rd|th)?$', token)
+    after = tokens[i + 2] if i + 2 < len(tokens) else ''
+    year = int(after) if re.match(r'^\d{4}$', after) else None
+    day = strip_ordinal(after)
+    day_follows = not year and day.isdigit() and 1 <= int(day) <= 31
+    if m and i + 1 < len(tokens) and tokens[i + 1].lower() in MONTHS and not day_follows:
+        month = MONTHS[tokens[i + 1].lower()]
+        first, last = (month, int(m.group(1))), (month, int(m.group(2)))
+        if year:
+            start, end = on(first, year), on(last, year)
+            if start and end and end >= start:
+                return start, end, 3
+        elif valid_md(first) and valid_md(last):
+            placed = place_range(('md', first), ('md', last), week_start)
+            if placed:
+                return placed[0], placed[1], 2
+
+    # Single token with a dash: "tue-fri", "8/12-11/12"
+    if '-' in token or '–' in token:
+        parts = re.split(r'[-–]', token)
+        if len(parts) == 2:
+            first, last = range_part([parts[0]], 0, week_start), range_part([parts[1]], 0, week_start)
+            if first and last:
+                placed = place_range(first[0], last[0], week_start)
+                if placed:
+                    return placed[0], placed[1], 1
+
+    # Separate tokens: "<date> to <date>"
+    first = range_part(tokens, i, week_start)
+    if first:
+        j = i + first[1]
+        if j < len(tokens) and tokens[j].lower() in RANGE_WORDS:
+            last = range_part(tokens, j + 1, week_start)
+            if last:
+                placed = place_range(first[0], last[0], week_start)
+                if placed:
+                    return placed[0], placed[1], j + 1 + last[1] - i
     return None
 
 
@@ -548,6 +719,7 @@ def is_stop_word(token: str, token_lower: str) -> bool:
         is_day_number or
         token_lower in ('at', 'on', 'from', 'tomorrow', 'today', 'every', 'with') or
         parse_date(token) is not None or
+        parse_date_range([token], 0, None) is not None or
         parse_time_word(token) is not None or
         parse_time_range(token) is not None or
         parse_calendar(token) is not None
@@ -591,8 +763,22 @@ def parse_input(query: str) -> dict:
     if is_wfh:
         tokens = tokens[1:]
 
+    # "next week" followed by a weekday or weekday range ("next week tue-fri"):
+    # the weekdays fall in the week starting next Monday. Anywhere else the
+    # words stay in the title.
+    week_start = None
+    for k in range(len(tokens) - 2):
+        after = re.split(r'[-–]', tokens[k + 2].lower())[0]
+        if (tokens[k].lower() == 'next' and tokens[k + 1].lower() == 'week'
+                and after in WEEKDAYS):
+            today = datetime.now().replace(hour=0, minute=0, second=0, microsecond=0)
+            week_start = today + timedelta(days=7 - today.weekday())
+            tokens = tokens[:k] + tokens[k + 2:]
+            break
+
     # Parse tokens
     date = None
+    end_date = None
     start_time = None
     end_time = None
     duration_minutes = None
@@ -602,6 +788,7 @@ def parse_input(query: str) -> dict:
     recurrence = None
     alerts = []
     flags = []
+    attendees = []
     title_parts = []
 
     i = 0
@@ -620,6 +807,12 @@ def parse_input(query: str) -> dict:
         loc = parse_location(token)
         if loc and not location:
             location = loc
+            i += 1
+            continue
+
+        # Attendee: "+alex" (alias from config) or "+name@example.org"
+        if re.match(r'^\+[A-Za-z][\w.@-]*$', token):
+            attendees.append(token[1:])
             i += 1
             continue
 
@@ -644,6 +837,14 @@ def parse_input(query: str) -> dict:
             i += consumed
             continue
 
+        # Date range: "tue-fri", "8-11 dec", "tue to fri"
+        if not date:
+            date_range = parse_date_range(tokens, i, week_start)
+            if date_range:
+                date, end_date, consumed = date_range
+                i += consumed
+                continue
+
         # Two-token date: "4 March", "March 4"
         if not date and i + 1 < len(tokens):
             two_token_date = parse_two_token_date(token, tokens[i + 1])
@@ -653,7 +854,7 @@ def parse_input(query: str) -> dict:
                 continue
 
         # Single-token date
-        parsed_date = parse_date(token)
+        parsed_date = parse_date(token, week_start)
         if parsed_date and not date:
             date = parsed_date
             i += 1
@@ -736,17 +937,33 @@ def parse_input(query: str) -> dict:
         i += 1
 
     # Build title
-    title = ' '.join(title_parts) if title_parts else ('WFH' if is_wfh else 'Event')
+    if title_parts:
+        title = ' '.join(title_parts)
+    elif is_wfh:
+        title = 'WFH'
+    elif 'ooo' in flags or 'outofoffice' in flags:
+        title = 'OOO'
+    else:
+        title = 'Event'
 
     # Defaults
     if not date:
         date = datetime.now().replace(hour=0, minute=0, second=0, microsecond=0)
 
+    if end_date == date:
+        end_date = None
+    if end_date and start_time:
+        raise ValueError('Date ranges are for all-day events only')
+
     if is_wfh:
-        # All-day event
+        # The leading "wfh" was stripped above; keep it as a flag so the
+        # event shows as working elsewhere.
+        if 'wfh' not in flags:
+            flags.append('wfh')
         return {
-            'title': 'WFH' if not title_parts else title,
+            'title': title,
             'date': date,
+            'end_date': end_date,
             'all_day': True,
             'calendar': calendar or 'Work',
             'flags': flags,
@@ -756,6 +973,7 @@ def parse_input(query: str) -> dict:
             'notes': notes,
             'recurrence': recurrence,
             'alerts': sorted(set(alerts)) if alerts else None,
+            'attendees': attendees,
         }
 
     # Calculate end time from duration if provided (overrides default duration)
@@ -783,6 +1001,7 @@ def parse_input(query: str) -> dict:
         return {
             'title': title,
             'date': date,
+            'end_date': end_date,
             'all_day': True,
             'calendar': calendar or 'Work',
             'flags': flags,
@@ -792,6 +1011,7 @@ def parse_input(query: str) -> dict:
             'notes': notes,
             'recurrence': recurrence,
             'alerts': sorted(set(alerts)) if alerts else None,
+            'attendees': attendees,
         }
 
     return {
@@ -810,6 +1030,7 @@ def parse_input(query: str) -> dict:
         'notes': notes,
         'recurrence': recurrence,
         'alerts': sorted(set(alerts)) if alerts else None,
+        'attendees': attendees,
     }
 
 
@@ -817,7 +1038,10 @@ def build_subtitle(event: dict) -> str:
     """Build Alfred subtitle showing parsed event."""
     date_str = format_date_display(event['date'])
 
-    if event['all_day']:
+    if event['all_day'] and event.get('end_date'):
+        end_str = format_date_display(event['end_date'])
+        parts = [f"All-day {date_str} → {end_str}", event['calendar']]
+    elif event['all_day']:
         parts = [f"All-day on {date_str}", event['calendar']]
     else:
         time_str = f"{event['start_time']}"
@@ -839,6 +1063,8 @@ def build_subtitle(event: dict) -> str:
         parts.append('🔗')
     if event.get('location'):
         parts.append('📍')
+    if event.get('attendees'):
+        parts.append('👤 ' + ', '.join(event['attendees']))
 
     return ' • '.join(parts)
 
@@ -865,6 +1091,8 @@ def main():
         event_json = event.copy()
         event_json['date'] = event['date'].isoformat()
         event_json['date_applescript'] = format_date_for_applescript(event['date'])
+        if event.get('end_date'):
+            event_json['end_date'] = event['end_date'].isoformat()
 
         title_display = event['title']
         if event.get('tentative'):
