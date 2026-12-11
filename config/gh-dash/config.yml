@@ -26,7 +26,12 @@ pager:
 
 keybindings:
   prs:
-    # V and M run in the background (gh-bg) and report in a notification, so
+    # V opens the PR in the browser, as V does in notmuch, so that muscle
+    # memory from mail never merges anything. Merging lives on M and S.
+    - key: V
+      name: open in the browser
+      command: gh pr view --web -R {{.RepoName}} {{.PrNumber}}
+    # M and S run in the background (gh-bg) and report in a notification, so
     # gh-dash does not freeze while gh works and a failure still shows.
     # With --auto, gh merges (or queues) at once when the PR can merge and
     # otherwise enables auto-merge, which needs "Allow auto-merge" in the
@@ -34,10 +39,10 @@ keybindings:
     # without a merge queue; otherwise that is up to the repository's
     # "Automatically delete head branches" setting.
     # After a merge into the base branch GitHub recomputes whether the other
-    # PRs can merge and reports UNKNOWN until then, so V waits that out
+    # PRs can merge and reports UNKNOWN until then, so M waits that out
     # before it decides. A merged PR stays UNKNOWN for good, and the list
-    # still shows it until the next refresh, so V checks for that first.
-    - key: V
+    # still shows it until the next refresh, so M checks for that first.
+    - key: M
       name: approve and merge, or auto-merge
       command: >
         gh-bg "{{.RepoName}}#{{.PrNumber}}: approve and merge" sh -c '
@@ -51,7 +56,7 @@ keybindings:
         gh pr review --approve -R "$0" "$1" &&
         gh-pr-merge "$0" "$1" --merge --auto'
         {{.RepoName}} {{.PrNumber}}
-    - key: M
+    - key: S
       name: squash merge
       command: >
         gh-bg "{{.RepoName}}#{{.PrNumber}}: squash merge"
