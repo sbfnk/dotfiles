@@ -46,7 +46,8 @@ queue_mail; stand_in 2
 "$BIN/msmtp-queue" -r >/dev/null 2>&1 & PID=$!
 sleep 1; kill -TERM "$PID"; sleep 5
 check "a sending flush exits on TERM" gone "$PID"
-check "after the mail in hand, not the rest of the queue" test -e "$MSMTPQ_Q/two.mail"
+check "after the mail in hand is sent and purged" test ! -e "$MSMTPQ_Q/one.mail"
+check "and before the rest of the queue" test -e "$MSMTPQ_Q/two.mail"
 check "and releases its lock" test ! -d "$LOCK"
 kill -KILL "$PID" 2>/dev/null; rmdir "$LOCK" 2>/dev/null
 
