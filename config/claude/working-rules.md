@@ -75,16 +75,30 @@ CLAUDE.md; the bot has it in every prompt.
   fix and that are not "Left for later" items: ones it disagrees with or
   leaves for sbfnk to decide, and deferred ones that fall short of the bar
   below. They get no issue.
-- Link the issue in the description, never in commits. Write "This PR
-  closes #N" only when the PR does everything #N asks. Otherwise write
-  "This PR partly addresses #N" and say what is left; #N stays open and
-  assigned, and the work continues there.
+- Link the issue in the description, never in commits. Write "This PR closes
+  #N" when the PR does everything #N asks, or when it solves the problem #N
+  describes, judged by #N's own example or measure or by the point an
+  earlier PR on #N set, and the rest of what #N asks cannot be finished in
+  the PR: it has no end point, or the bot's run reaches its time limit.
+  Otherwise write "This PR partly addresses #N" and say what is left; #N
+  stays open and assigned, and the work continues there. A PR that closes #N
+  with work left lists that work under "Left for later" as one item, with
+  its measurements and a point at which it is done; like every item there,
+  its issue waits for sbfnk's approval. If neither #N nor an earlier PR on
+  it gives a way to tell that its problem is solved, a PR that partly
+  addresses #N says in what is left what would show it, and the next PR on
+  #N checks that first. Once that PR is merged, an interactive session also
+  posts its point as a comment on #N that names the PR: the bot is given
+  only its own earlier PRs, but later runs on #N are given the issue's
+  comments, its own included, though it takes none of its own as a reply or
+  a request.
 - Any other problem a PR leaves for later, from a review or found along
   the way, is listed in the description under "Left for later" before the
   PR is marked ready. Most PRs have none. An item is either a defect or
   gap that someone using the code would run into, shown by a test, a run
-  or the code itself; or a change sbfnk asked for in a review that the PR
-  leaves out. Checks that were not run belong in the description's text;
+  or the code itself; a change sbfnk asked for in a review that the PR
+  leaves out; or the rest of an issue the PR closes on its own problem, as
+  above. Checks that were not run belong in the description's text;
   guesses and improvements nobody asked for stay off the list. Interactive
   sessions also open an issue in the repository for each item, assigned to
   sbfnk-bot (or to sbfnk in sbfnk/sbfnk-bot, whose own code the bot does
