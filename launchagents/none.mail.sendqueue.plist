@@ -9,6 +9,8 @@
 		<string>__BREW__/bin/timelimit</string>
 		<string>-t</string>
 		<string>45</string>
+		<string>-T</string>
+		<string>600</string>
 		<string>__HOME__/.local/bin/msmtp-queue</string>
 		<string>-r</string>
 	</array>

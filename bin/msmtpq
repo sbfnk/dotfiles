@@ -2,12 +2,12 @@
 # Wrapper for msmtpq with correct paths
 # Apple Silicon or Intel Homebrew; launchd sets no HOMEBREW_PREFIX.
 BREW_PREFIX="${HOMEBREW_PREFIX:-$([ -d /opt/homebrew ] && echo /opt/homebrew || echo /usr/local)}"
-export MSMTP=$BREW_PREFIX/bin/msmtp
-export MSMTPQ_Q=~/.msmtpq
+export MSMTP=${MSMTP:-$BREW_PREFIX/bin/msmtp}
+export MSMTPQ_Q=${MSMTPQ_Q:-~/.msmtpq}
 # launchd runs the queue flush with a bare PATH; passwordeval needs
 # refresh-token from ~/.local/bin.
 export PATH="$HOME/.local/bin:$BREW_PREFIX/bin:$PATH"
-export MSMTPQ_LOG=~/.log/msmtpq.log
+export MSMTPQ_LOG=${MSMTPQ_LOG:-~/.log/msmtpq.log}
 export EMAIL_QUEUE_QUIET=${EMAIL_QUEUE_QUIET-t}
 
 # make_id in msmtp >= 1.8.33 breaks under macOS bash 3.2: `local -i INC`
@@ -16,11 +16,28 @@ export EMAIL_QUEUE_QUIET=${EMAIL_QUEUE_QUIET-t}
 # empty, and after each successful send the leftover empty pair makes the
 # queue flush (and thus msmtpq) exit 64. Patch to ${INC:+-}, which expands
 # empty for an empty INC, in a cached copy and run that.
+#
+# msmtpq also traps INT and TERM only to release its lock, and then carries
+# on: a flush that timelimit tells to stop keeps waiting or sending, without
+# the lock, until it is killed. Make both signals exit, which releases the
+# lock through the EXIT trap.
 SRC=$BREW_PREFIX/share/msmtp/scripts/msmtpq/msmtpq
-CACHE=~/.cache/msmtpq/msmtpq-patched
-if [ ! -f "$CACHE" ] || [ "$SRC" -nt "$CACHE" ]; then
+CACHE=${XDG_CACHE_HOME:-~/.cache}/msmtpq/msmtpq-patched
+if [ ! -f "$CACHE" ] || [ "$SRC" -nt "$CACHE" ] || [ "$0" -nt "$CACHE" ]; then
   mkdir -p "$(dirname "$CACHE")"
-  sed 's/{INC+-}/{INC:+-}/g' "$SRC" > "$CACHE" || exit 1
+  sed -e 's/{INC+-}/{INC:+-}/g' \
+      -e 's/^trap on_exit INT TERM EXIT/trap on_exit EXIT; trap "exit 130" INT; trap "exit 143" TERM/' \
+      "$SRC" > "$CACHE" || exit 1
+  grep -q '^trap on_exit EXIT; trap "exit 130" INT' "$CACHE" ||
+    echo "msmtpq: could not patch the signal traps in $SRC" >&2
   chmod +x "$CACHE"
+fi
+
+# A run killed outright (SIGKILL, a crash, power loss) cannot release its
+# lock, and every later run then waits on it for good. A lock older than a
+# few minutes with no msmtp running has lost its holder.
+LOCK=$MSMTPQ_Q/.lock
+if [ -n "$(find "$LOCK" -maxdepth 0 -mmin +5 2>/dev/null)" ] && ! pgrep -x msmtp >/dev/null; then
+  rmdir "$LOCK" 2>/dev/null
 fi
 exec bash "$CACHE" "$@"
