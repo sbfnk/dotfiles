@@ -19,17 +19,23 @@ export EMAIL_QUEUE_QUIET=${EMAIL_QUEUE_QUIET-t}
 #
 # msmtpq also traps INT and TERM only to release its lock, and then carries
 # on: a flush that timelimit tells to stop keeps waiting or sending, without
-# the lock, until it is killed. Make both signals exit, which releases the
-# lock through the EXIT trap.
+# the lock, until it is killed. Make both signals set a flag, and exit on it
+# while waiting for the lock and between two queued mails. A mail in hand is
+# then sent and purged first, and the EXIT trap releases the lock.
 SRC=$BREW_PREFIX/share/msmtp/scripts/msmtpq/msmtpq
 CACHE=${XDG_CACHE_HOME:-~/.cache}/msmtpq/msmtpq-patched
 if [ ! -f "$CACHE" ] || [ "$SRC" -nt "$CACHE" ] || [ "$0" -nt "$CACHE" ]; then
   mkdir -p "$(dirname "$CACHE")"
+  STOP_CHECK='[ -z "$STOP" ] || exit "$STOP"'
   sed -e 's/{INC+-}/{INC:+-}/g' \
-      -e 's/^trap on_exit INT TERM EXIT/trap on_exit EXIT; trap "exit 130" INT; trap "exit 143" TERM/' \
+      -e 's/^trap on_exit INT TERM EXIT/trap on_exit EXIT; trap "STOP=130" INT; trap "STOP=143" TERM/' \
+      -e "s/^\\( *sleep 1\\) *# wait a second\$/\\1; $STOP_CHECK/" \
+      -e "s/^\\( *for M in .*; do\\) *# process all mails\$/\\1 $STOP_CHECK/" \
       "$SRC" > "$CACHE" || exit 1
-  grep -q '^trap on_exit EXIT; trap "exit 130" INT' "$CACHE" ||
-    echo "msmtpq: could not patch the signal traps in $SRC" >&2
+  if ! grep -q '^trap on_exit EXIT; trap "STOP=130" INT' "$CACHE" ||
+     [ "$(grep -c -F "$STOP_CHECK" "$CACHE")" != 2 ]; then
+    echo "msmtpq: could not patch the signal handling in $SRC" >&2
+  fi
   chmod +x "$CACHE"
 fi
 
