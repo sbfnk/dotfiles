@@ -15,6 +15,10 @@ prSections:
     filters: is:open review:approved draft:false author:@me author:sbfnk-bot
   - title: Approved by me
     filters: is:open review:approved draft:false reviewed-by:@me -author:@me -author:sbfnk-bot
+  - title: Mine, waiting
+    filters: is:open draft:false -review:approved author:@me author:sbfnk-bot
+  - title: My drafts
+    filters: is:open draft:true author:@me author:sbfnk-bot
   - title: EpiNow2
     filters: is:open repo:epiforecasts/EpiNow2
 pager:
