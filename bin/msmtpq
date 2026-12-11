@@ -41,9 +41,11 @@ fi
 
 # A run killed outright (SIGKILL, a crash, power loss) cannot release its
 # lock, and every later run then waits on it for good. A lock older than a
-# few minutes with no msmtp running has lost its holder.
+# few minutes has lost its holder when neither msmtpq, which holds the lock
+# for a whole flush, nor an msmtp it started is still running.
 LOCK=$MSMTPQ_Q/.lock
-if [ -n "$(find "$LOCK" -maxdepth 0 -mmin +5 2>/dev/null)" ] && ! pgrep -x msmtp >/dev/null; then
+if [ -n "$(find "$LOCK" -maxdepth 0 -mmin +5 2>/dev/null)" ] &&
+   ! pgrep -f "$CACHE" >/dev/null && ! pgrep -x msmtp >/dev/null; then
   rmdir "$LOCK" 2>/dev/null
 fi
 exec bash "$CACHE" "$@"

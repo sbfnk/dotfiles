@@ -58,4 +58,14 @@ sleep 4
 check "a flush clears a stale lock and sends" test -e "$TMP/sent"
 kill -KILL "$PID" 2>/dev/null
 
+# An old lock held by a run that is still working through the queue, here a
+# stand-in with the path of the patched script on its command line.
+queue_mail; stand_in 0; mkdir "$LOCK"; touch -t 202001010000 "$LOCK"
+bash -c 'sleep 8; :' "$XDG_CACHE_HOME/msmtpq/msmtpq-patched" & HOLDER=$!
+"$BIN/msmtp-queue" -r >/dev/null 2>&1 & PID=$!
+sleep 4
+check "a flush leaves an old lock whose holder is alive" test -d "$LOCK"
+check "and does not send" test ! -e "$TMP/sent"
+kill -KILL "$PID" "$HOLDER" 2>/dev/null
+
 exit "$FAILED"
