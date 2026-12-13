@@ -68,7 +68,7 @@ CONFIG_GROUP=(
 
 mkdir -p $HOME/.config
 [[ "$OS" == "Darwin" ]] && mkdir -p $HOME/Library/LaunchAgents
-typeset -a CODEX_GUIDANCE
+typeset -a CODEX_GUIDANCE AGY_GUIDANCE
 
 # The repos to link from, named rather than globbed: a worktree such as
 # ~/code/dotfiles-some-branch matches dotfiles* and would take the links over
@@ -113,12 +113,10 @@ for dir in $DOTFILES_REPOS; do
             done
           done
 
-          # Antigravity (AGY) config sync: link rules, skills, agents, commands
-          mkdir -p $HOME/.gemini/antigravity-cli/rules $HOME/.gemini/antigravity-cli/skills
-          if [ -e "$file/CLAUDE.md" ]; then
-            ln $LN_FLAG "$file/CLAUDE.md" $HOME/.gemini/antigravity-cli/rules/global_rules.md
-            echo "Linked $file/CLAUDE.md → ~/.gemini/antigravity-cli/rules/global_rules.md"
-          fi
+          # Antigravity (AGY) config sync: the guidance is generated below,
+          # skills, agents and commands are linked as skills
+          mkdir -p $HOME/.gemini/antigravity-cli/skills
+          [ -f "$file/CLAUDE.md" ] && AGY_GUIDANCE+=("$file/CLAUDE.md")
           if [ -d "$file/skills" ]; then
             for sk in "$file/skills"/*; do
               [ -e "$sk" ] || continue
@@ -181,8 +179,24 @@ for dir in $DOTFILES_REPOS; do
           fi
           ;;
         antigravity)
-          # Antigravity CLI config: link settings, rules, skills, subagents
+          # Antigravity CLI config: link settings, rules, skills, subagents.
+          # Hooks are read from the global customisation folder,
+          # ~/.gemini/config, and nowhere under antigravity-cli.
           mkdir -p $HOME/.gemini/antigravity-cli
+          [ -f "$file/GEMINI.md" ] && AGY_GUIDANCE+=("$file/GEMINI.md")
+          if [ -f "$file/hooks.json" ]; then
+            mkdir -p "$HOME/.gemini/config"
+            ln $LN_FLAG "$file/hooks.json" "$HOME/.gemini/config/hooks.json"
+            echo "Linked $file/hooks.json → ~/.gemini/config/hooks.json"
+          fi
+          if [ -d "$file/hooks" ]; then
+            mkdir -p "$HOME/.gemini/config/hooks"
+            for hook in "$file/hooks"/*; do
+              [ -e "$hook" ] || continue
+              ln $LN_FLAG "$hook" "$HOME/.gemini/config/hooks/"
+              echo "Linked $hook → ~/.gemini/config/hooks/$(basename "$hook")"
+            done
+          fi
           for entry in settings.json; do
             cf="$file/$entry"
             [ -e "$cf" ] || continue
@@ -312,6 +326,37 @@ if (( ${#CODEX_GUIDANCE[@]} )); then
     done
   } > "$HOME/.codex/AGENTS.md"
   echo "Generated ~/.codex/AGENTS.md from ${#CODEX_GUIDANCE[@]} source file(s)"
+fi
+
+if (( ${#AGY_GUIDANCE[@]} )); then
+  # Antigravity reads its global rules from ~/.gemini/GEMINI.md and does not
+  # follow Claude's @path imports, so the imported files are written out in
+  # place of the lines that name them.
+  agy_guidance="$HOME/.gemini/GEMINI.md"
+  agy_marker="<!-- Managed by dotfiles/link.sh; edit its source files, then re-run link.sh. -->"
+  old_rules="$HOME/.gemini/antigravity-cli/rules/global_rules.md"
+  [[ -L "$old_rules" && "$(readlink "$old_rules")" == */dotfiles*/config/claude/CLAUDE.md ]] \
+    && rm "$old_rules" && echo "Removed $old_rules (Antigravity does not read it)"
+  if [[ -e "$agy_guidance" && "$(head -n 1 "$agy_guidance")" != "$agy_marker" ]]; then
+    echo "Skipped $agy_guidance (a file not written by link.sh exists)"
+  else
+    {
+      print -r -- "$agy_marker"
+      for guidance in "${AGY_GUIDANCE[@]}"; do
+        print "\n<!-- Source: $guidance -->"
+        while IFS= read -r line || [[ -n "$line" ]]; do
+          import="${line#@}"
+          import="${import/#\~/$HOME}"
+          if [[ "$line" == @* && -f "$import" ]]; then
+            cat "$import"
+          else
+            print -r -- "$line"
+          fi
+        done < "$guidance"
+      done
+    } > "$agy_guidance"
+    echo "Generated ~/.gemini/GEMINI.md from ${#AGY_GUIDANCE[@]} source file(s)"
+  fi
 fi
 
 if [ -e "$HOME/.codex/hooks.json" ]; then

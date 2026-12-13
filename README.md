@@ -202,5 +202,15 @@ cd ~/code/dotfiles_private && git pull  # if using private configs
   Published skills live in [sbfnk/skills](https://github.com/sbfnk/skills),
   cloned to `~/code/skills` by `install.sh` and linked into each agent's skills
   folder by `link.sh`, ahead of any same-named skill in the dotfiles repos.
+- **Antigravity** - `agy` has no guidance or skills of its own here: `link.sh`
+  links the Claude skills, agents and commands into
+  `~/.gemini/antigravity-cli/skills/` and writes `~/.gemini/GEMINI.md`, its
+  global rules, from `config/antigravity/GEMINI.md` (what only Antigravity
+  needs to know, such as what its sandbox blocks) and `config/claude/CLAUDE.md`
+  with the files that imports written out in full. Antigravity parses skill frontmatter as strict YAML, so
+  an `argument-hint` holding more than one bracket group needs quotes; its log
+  in `~/.gemini/antigravity-cli/log/` names any skill it could not load.
+  `config/antigravity/` holds `settings.json` and, linked into
+  `~/.gemini/config/`, `hooks.json` and `hooks/`.
 - **kitty** - `config/kitty/`
 - **Alfred workflows** - `config/alfred/workflows/`
