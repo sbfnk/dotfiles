@@ -7,7 +7,8 @@
 # skipped). The pairs go into [shell_environment_policy.set] of the Codex
 # config, replacing earlier values of the same keys and leaving every other
 # line as it is. Codex rewrites this file itself, so it is edited in place
-# rather than linked.
+# rather than linked. A config that already sets the table in another form
+# (inline, dotted, or with quoted keys) is refused and left untouched.
 set -eu
 
 [ $# -ge 2 ] || { echo "usage: codex-environment <config.toml> <environment file>..." >&2; exit 2; }
@@ -34,7 +35,18 @@ awk -v config="$config" '
     values[key] = value
     next
   }
-  /^[ \t]*\[/ { in_set = ($0 ~ /^[ \t]*\[shell_environment_policy\.set\][ \t]*(#.*)?$/) }
+  /^[ \t]*\[/ {
+    table = $0; gsub(/^[ \t]*\[+[ \t]*|[ \t]*\]+[ \t]*(#.*)?$/, "", table)
+    in_set = (table == "shell_environment_policy.set")
+  }
+  # The table written any other way (inline, dotted, with quoted keys) is not
+  # edited: adding the plain table beside it would define it twice.
+  (table == "" && /^[ \t]*"?shell_environment_policy"?[ \t]*(=|\.[ \t]*"?set"?[ \t]*[.=])/) ||
+  (table == "shell_environment_policy" && /^[ \t]*"?set"?[ \t]*[.=]/) ||
+  (in_set && /^[ \t]*["\047]/) {
+    print "codex-environment: " config ": shell_environment_policy.set is not a plain [shell_environment_policy.set] table; edit it by hand: " $0 > "/dev/stderr"
+    bad = 1; exit
+  }
   in_set && match($0, /^[ \t]*[A-Za-z_][A-Za-z0-9_]*[ \t]*=/) {
     key = substr($0, RSTART, RLENGTH - 1); gsub(/[ \t]/, "", key)
     if (key in values) next

@@ -75,4 +75,30 @@ refused() { ! "$BIN/codex-environment" "$TMP/config.toml" "$TMP/broken" 2>/dev/n
 check "a line that is not KEY=VALUE is refused" refused
 check "and the config is untouched" same "$TMP/want.toml" "$TMP/config.toml"
 
+# A config that sets the table in a form the helper does not edit (inline,
+# dotted, or with quoted keys) is refused too: adding the table beside it
+# would define it twice.
+unsupported() {  # <description> <config text>
+  printf '%s\n' "$2" > "$TMP/config.toml"
+  cp "$TMP/config.toml" "$TMP/want.toml"
+  refused() { ! "$BIN/codex-environment" "$TMP/config.toml" "$TMP/env" 2>/dev/null; }
+  check "$1 is refused" refused
+  check "and the config is untouched" same "$TMP/want.toml" "$TMP/config.toml"
+}
+unsupported "an inline set table" '[shell_environment_policy]
+inherit = "core"
+set = { CI = "1" }'
+unsupported "a dotted set key" '[shell_environment_policy]
+set.NAME = "old"'
+unsupported "a top-level dotted key" 'shell_environment_policy.set.NAME = "old"'
+unsupported "a top-level inline table" 'shell_environment_policy = { set = { NAME = "old" } }'
+unsupported "a quoted key in the table" '[shell_environment_policy.set]
+"NAME" = "old"'
+
+# A parent table without a set key is fine.
+printf '[shell_environment_policy]\ninherit = "core"\n' > "$TMP/config.toml"
+printf '[shell_environment_policy]\ninherit = "core"\n\n[shell_environment_policy.set]\nNAME = "some bot"\nEMAIL = "bot@example.org"\n' > "$TMP/want.toml"
+"$BIN/codex-environment" "$TMP/config.toml" "$TMP/env"
+check "a parent table without set gets the table added" same "$TMP/want.toml" "$TMP/config.toml"
+
 exit $FAILED
