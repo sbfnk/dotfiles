@@ -68,7 +68,7 @@ CONFIG_GROUP=(
 
 mkdir -p $HOME/.config
 [[ "$OS" == "Darwin" ]] && mkdir -p $HOME/Library/LaunchAgents
-typeset -a CODEX_GUIDANCE AGY_GUIDANCE
+typeset -a CODEX_GUIDANCE CODEX_ENVIRONMENT AGY_GUIDANCE
 
 # The repos to link from, named rather than globbed: a worktree such as
 # ~/code/dotfiles-some-branch matches dotfiles* and would take the links over
@@ -149,6 +149,7 @@ for dir in $DOTFILES_REPOS; do
           # and bundled skills) stays local.
           mkdir -p "$HOME/.codex/skills"
           [ -f "$file/AGENTS.md" ] && CODEX_GUIDANCE+=("$file/AGENTS.md")
+          [ -f "$file/environment" ] && CODEX_ENVIRONMENT+=("$file/environment")
           if [ -d "$file/skills" ]; then
             for skill in "$file/skills"/*; do
               [ -e "$skill" ] || continue
@@ -358,6 +359,19 @@ if (( ${#AGY_GUIDANCE[@]} )); then
     echo "Generated ~/.gemini/GEMINI.md from ${#AGY_GUIDANCE[@]} source file(s)"
   fi
 fi
+
+if (( ${#CODEX_ENVIRONMENT[@]} )); then
+  # Variables for every shell command Codex runs (KEY=VALUE lines in
+  # config/codex/environment). Codex owns config.toml and rewrites it, so the
+  # values are merged into it rather than linked.
+  "${0:A:h}/bin/codex-environment" "$HOME/.codex/config.toml" "${CODEX_ENVIRONMENT[@]}" \
+    && echo "Set Codex shell environment from ${#CODEX_ENVIRONMENT[@]} source file(s)"
+fi
+
+# A hook taken out of the repository leaves its link behind, pointing nowhere.
+for link in "$HOME/.codex/hooks.json" "$HOME/.codex/hooks"/*(N@); do
+  [ -L "$link" ] && [ ! -e "$link" ] && rm "$link" && echo "Removed dangling $link"
+done
 
 if [ -e "$HOME/.codex/hooks.json" ]; then
   codex_config="$HOME/.codex/config.toml"

@@ -1,0 +1,52 @@
+#!/bin/sh
+# Set environment variables for every shell command Codex runs.
+#
+# Usage: codex-environment <config.toml> <environment file>...
+#
+# Each environment file holds KEY=VALUE lines (blank lines and # comments are
+# skipped). The pairs go into [shell_environment_policy.set] of the Codex
+# config, replacing earlier values of the same keys and leaving every other
+# line as it is. Codex rewrites this file itself, so it is edited in place
+# rather than linked.
+set -eu
+
+[ $# -ge 2 ] || { echo "usage: codex-environment <config.toml> <environment file>..." >&2; exit 2; }
+config="$1"; shift
+
+mkdir -p "$(dirname "$config")"
+[ -e "$config" ] || : > "$config"
+tmp="$(mktemp "$config.XXXXXX")"
+trap 'rm -f "$tmp"' EXIT
+
+awk -v config="$config" '
+  function emit(    i) {
+    for (i = 1; i <= n; i++) print keys[i] " = \"" values[keys[i]] "\""
+    done = 1
+  }
+  FILENAME != config {
+    if ($0 ~ /^[ \t]*(#|$)/) next
+    eq = index($0, "=")
+    if (eq < 2) { print "codex-environment: not KEY=VALUE: " $0 > "/dev/stderr"; bad = 1; exit }
+    key = substr($0, 1, eq - 1); value = substr($0, eq + 1)
+    if (key !~ /^[A-Za-z_][A-Za-z0-9_]*$/) { print "codex-environment: bad name: " key > "/dev/stderr"; bad = 1; exit }
+    gsub(/\\/, "\\\\", value); gsub(/"/, "\\\"", value)
+    if (!(key in values)) keys[++n] = key
+    values[key] = value
+    next
+  }
+  /^[ \t]*\[/ { in_set = ($0 ~ /^[ \t]*\[shell_environment_policy\.set\][ \t]*(#.*)?$/) }
+  in_set && match($0, /^[ \t]*[A-Za-z_][A-Za-z0-9_]*[ \t]*=/) {
+    key = substr($0, RSTART, RLENGTH - 1); gsub(/[ \t]/, "", key)
+    if (key in values) next
+  }
+  { print }
+  in_set && /^[ \t]*\[/ { emit() }
+  END {
+    if (bad) exit 1
+    if (!done && n) { if (NR_config) print ""; print "[shell_environment_policy.set]"; emit() }
+  }
+  FILENAME == config { NR_config++ }
+' "$@" "$config" > "$tmp"
+
+mv "$tmp" "$config"
+trap - EXIT
