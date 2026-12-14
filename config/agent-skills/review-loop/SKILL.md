@@ -1,6 +1,6 @@
 ---
 name: review-loop
-argument-hint: [PR-number] [--dry-run]
+argument-hint: "[PR-number] [--dry-run]"
 description: Review a PR with a fresh-context reviewer, fix what it finds one commit at a time, and re-review until a full pass comes back clean. Local and on demand — no CI, no tokens spent unless you run it. Shared by every coding agent (Claude Code, Codex, Antigravity).
 ---
 
@@ -21,7 +21,8 @@ costs-money step — not something that fires on every push.
 
 Every review round runs in a **fresh reviewer** that has none of this session's
 context: in Claude Code, a new subagent through the Agent tool; in Codex, a new
-`codex exec` process; in any other agent, whatever starts a separate session.
+`codex exec` process; in Antigravity, a new `agy -p` process; in any other
+agent, whatever starts a separate session.
 Never review the diff yourself in this session, and never let a round reuse the
 previous round's reviewer. If the agent has no way to start one, say so and do
 not claim an independent review ran.

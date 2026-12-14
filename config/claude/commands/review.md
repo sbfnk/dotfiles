@@ -1,5 +1,5 @@
 ---
-argument-hint: [PR-number] [--post] [--since <sha>]
+argument-hint: "[PR-number] [--post] [--since <sha>]"
 description: Review a PR or the working diff against the repository's own review specification, reporting only findings worth acting on.
 ---
 

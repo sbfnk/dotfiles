@@ -15,7 +15,8 @@
 # field "token"; set GH_ME_TOKEN_REF to an op:// reference to use another.
 set -euo pipefail
 
-if [[ -n ${CLAUDECODE:-} || -n ${CODEX_SANDBOX:-} || -n ${CODEX_THREAD_ID:-} ]]; then
+if [[ -n ${CLAUDECODE:-} || -n ${CODEX_SANDBOX:-} || -n ${CODEX_THREAD_ID:-} \
+    || -n ${ANTIGRAVITY_AGENT:-} ]]; then
   echo "gh-me: refusing inside a coding agent; it acts as sbfnk-bot" >&2
   exit 1
 fi
