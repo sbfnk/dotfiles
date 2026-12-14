@@ -18,6 +18,11 @@ for p in \
   [ -d "$p" ] && path=($p $path)
 done
 
+# Homebrew on an Intel Mac lives in /usr/local/bin. A command run over ssh has
+# no login shell to read /etc/paths, so nothing else puts it on the path there.
+# Last, so that it never shadows the system's own tools.
+[ -d /usr/local/bin ] && (( ! ${path[(Ie)/usr/local/bin]} )) && path+=(/usr/local/bin)
+
 # Perl (only if installed)
 if [ -d "$HOME/perl5" ]; then
   export PERL5LIB="$HOME/perl5/lib/perl5${PERL5LIB:+:${PERL5LIB}}"
