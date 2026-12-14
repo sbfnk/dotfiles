@@ -30,7 +30,9 @@ awk -v config="$config" '
     if (eq < 2) { print "codex-environment: not KEY=VALUE: " $0 > "/dev/stderr"; bad = 1; exit }
     key = substr($0, 1, eq - 1); value = substr($0, eq + 1)
     if (key !~ /^[A-Za-z_][A-Za-z0-9_]*$/) { print "codex-environment: bad name: " key > "/dev/stderr"; bad = 1; exit }
-    gsub(/\\/, "\\\\", value); gsub(/"/, "\\\"", value)
+    # "&&" doubles the match; a replacement written with backslashes is read
+    # differently by different awks.
+    gsub(/\\/, "&&", value); gsub(/"/, "\\\"", value)
     if (!(key in values)) keys[++n] = key
     values[key] = value
     next
