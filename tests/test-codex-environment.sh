@@ -94,6 +94,18 @@ unsupported "a top-level dotted key" 'shell_environment_policy.set.NAME = "old"'
 unsupported "a top-level inline table" 'shell_environment_policy = { set = { NAME = "old" } }'
 unsupported "a quoted key in the table" '[shell_environment_policy.set]
 "NAME" = "old"'
+unsupported "a quoted parent with an inline set table" '["shell_environment_policy"]
+set = { NAME = "old" }'
+unsupported "a spaced top-level dotted key" 'shell_environment_policy . set . NAME = "old"'
+
+# The header of the table may be quoted or spaced; it is the same table.
+for header in '["shell_environment_policy".set]' '[shell_environment_policy."set"]' \
+    '[ shell_environment_policy . set ]'; do
+  printf '%s\nNAME = "old"\n' "$header" > "$TMP/config.toml"
+  printf '%s\nNAME = "some bot"\nEMAIL = "bot@example.org"\n' "$header" > "$TMP/want.toml"
+  "$BIN/codex-environment" "$TMP/config.toml" "$TMP/env"
+  check "the table under $header is edited in place" same "$TMP/want.toml" "$TMP/config.toml"
+done
 
 # A parent table without a set key is fine.
 printf '[shell_environment_policy]\ninherit = "core"\n' > "$TMP/config.toml"

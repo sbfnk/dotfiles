@@ -39,12 +39,14 @@ awk -v config="$config" '
   }
   /^[ \t]*\[/ {
     table = $0; gsub(/^[ \t]*\[+[ \t]*|[ \t]*\]+[ \t]*(#.*)?$/, "", table)
+    # ["shell_environment_policy" . set] names the same table.
+    gsub(/[ \t"\047]/, "", table)
     in_set = (table == "shell_environment_policy.set")
   }
   # The table written any other way (inline, dotted, with quoted keys) is not
   # edited: adding the plain table beside it would define it twice.
-  (table == "" && /^[ \t]*"?shell_environment_policy"?[ \t]*(=|\.[ \t]*"?set"?[ \t]*[.=])/) ||
-  (table == "shell_environment_policy" && /^[ \t]*"?set"?[ \t]*[.=]/) ||
+  (table == "" && /^[ \t]*["\047]?shell_environment_policy["\047]?[ \t]*(=|\.[ \t]*["\047]?set["\047]?[ \t]*[.=])/) ||
+  (table == "shell_environment_policy" && /^[ \t]*["\047]?set["\047]?[ \t]*[.=]/) ||
   (in_set && /^[ \t]*["\047]/) {
     print "codex-environment: " config ": shell_environment_policy.set is not a plain [shell_environment_policy.set] table; edit it by hand: " $0 > "/dev/stderr"
     bad = 1; exit
