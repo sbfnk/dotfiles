@@ -4,6 +4,11 @@ prSections:
   # until it next changes. The checks column shows the live state.
   - title: To review
     filters: is:open review-requested:@me draft:false
+    # GitHub search cannot filter on conflicts or on which checks are required;
+    # these options exist only in the personal gh-dash fork, and other builds
+    # ignore them.
+    hideConflicts: true
+    hideFailingRequiredChecks: true
   - title: Unreviewed in epiforecasts
     filters: is:open org:epiforecasts review:none -author:@me -author:sbfnk-bot draft:false
   - title: Unreviewed in mine
@@ -21,6 +26,9 @@ prSections:
     filters: is:open draft:true author:@me author:sbfnk-bot
   - title: EpiNow2
     filters: is:open repo:epiforecasts/EpiNow2
+  # To review with nothing hidden: a PR hidden there may be in no other section.
+  - title: All review requests
+    filters: is:open review-requested:@me draft:false
 pager:
   diff: delta   # or "less -R" without delta
 
