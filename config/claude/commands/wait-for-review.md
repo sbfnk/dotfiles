@@ -162,9 +162,10 @@ name the failing check in the summary):
   issue, and link it under "Left for later" in the PR description. Only
   what the working rules count as an item qualifies: either a defect or
   gap that someone using the code would run into, shown by a test, a run
-  or the code itself; or a change sbfnk asked for in a review that the PR
-  leaves out. What is left of an issue the PR partly addresses stays
-  there, as the working rules say. An entry already on the list with no
+  or the code itself; a change sbfnk asked for in a review that the PR
+  leaves out; or the rest of an issue the PR closes on its own problem.
+  What is left of an issue the PR partly addresses stays there, as the
+  working rules say. An entry already on the list with no
   issue linked that does not qualify comes off it: a check that was not
   run moves into the description's text, and anything else is deleted.
   Skip anything that list already links an issue for: the handover runs
