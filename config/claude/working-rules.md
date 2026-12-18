@@ -98,8 +98,8 @@ only when they need it.
    ```
 
 5. In an issue that asks for work, write the acceptance criteria as a task
-   list under a heading such as "Done when". A pull request description
-   needs none.
+   list, under a heading such as "Done when" when the issue has other
+   headings. A pull request description needs none.
 
    ```markdown
    - [ ] Writing a multivariate forecast to long format raises an error.
