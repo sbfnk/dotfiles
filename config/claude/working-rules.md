@@ -106,8 +106,9 @@ only when they need it.
    ```
 
 6. Leave unfolded what a reader needs to act on: the point, the
-   signatures of what changes, the main points with their examples, and the
-   acceptance criteria. Fold away the rest: rationale, the rest of the API,
+   signatures of what changes, behaviour and reproducible examples with
+   their output, the main points with their examples, and the acceptance
+   criteria. Fold away the rest: rationale, the rest of the API,
    edge cases, references. The summary line names the contents; a summary
    such as "More details" leaves the reader guessing whether to open it.
 
