@@ -153,7 +153,7 @@ only when they need it.
 
 ## Pull requests
 
-- The description follows "Layout of issues and pull requests" below,
+- The description follows "Layout of issues and pull requests" above,
   with the "Left for later" list below where there is one, and goes
   through the humanizer like all published prose. In a repository without the review app, /review-loop also keeps
   an "Open review findings" list there for the review findings it did not
