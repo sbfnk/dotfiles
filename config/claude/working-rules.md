@@ -105,9 +105,11 @@ only when they need it.
    - [ ] Writing a multivariate forecast to long format raises an error.
    ```
 
-6. Fold away what most readers skip: rationale, the full API, edge cases,
-   references. The summary line names the contents; a summary such as "More
-   details" leaves the reader guessing whether to open it.
+6. Leave unfolded what a reader needs to act on: the point, the
+   signatures of what changes, the main points with their examples, and the
+   acceptance criteria. Fold away the rest: rationale, the rest of the API,
+   edge cases, references. The summary line names the contents; a summary
+   such as "More details" leaves the reader guessing whether to open it.
 
    ```html
    <details>
@@ -120,21 +122,17 @@ only when they need it.
    "Types", "Examples", "Done when". A heading phrased as a question, such
    as "Why do we need this?", reads like an FAQ.
 
-8. Leave unfolded what a reader needs to act on: the point, the code, the
-   main points with their examples, and the acceptance criteria. Everything
-   else goes in fold-outs.
+8. Keep paragraphs to three sentences or fewer.
 
-9. Keep paragraphs to three sentences or fewer.
+9. Introduce no new jargon. Terms the field uses (CRPS, quantile,
+   posterior) and terms the code or its documentation already uses are
+   fine. A word coined while writing, or borrowed from another field, gets
+   replaced by a plain description.
 
-10. Introduce no new jargon. Terms the field uses (CRPS, quantile,
-    posterior) and terms the code or its documentation already uses are
-    fine. A word coined while writing, or borrowed from another field, gets
-    replaced by a plain description.
+   Before: "Forecasters have facets."
 
-    Before: "Forecasters have facets."
-
-    After: "A forecaster can have several labels, such as team, model and
-    version."
+   After: "A forecaster can have several labels, such as team, model and
+   version."
 
 ## Code comments
 
