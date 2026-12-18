@@ -64,9 +64,10 @@ only when they need it.
    After: "Add types that store each forecast as the array or distribution
    the methods use, in `src/forecasts/`. No method changes yet."
 
-2. Show the code. Give an API as a block of signatures, and behaviour as a
-   short example with its output. Prose explains only what the code leaves
-   out.
+2. Show the code where there is an API or behaviour to describe: an API
+   as a block of signatures, behaviour as a short example with its output.
+   Prose explains only what the code leaves out. A small change needs no
+   code block and no headings.
 
    ```julia
    QuantileForecast(levels, values)   # univariate; levels strictly increasing in [0, 1]
@@ -97,8 +98,9 @@ only when they need it.
    | `OrdinalForecast` | `rps(f.probs, y)` |
    ```
 
-5. Write acceptance criteria as a task list under a heading such as "Done
-   when".
+5. In an issue that asks for work, write the acceptance criteria as a task
+   list under a heading such as "Done when". A pull request description
+   needs none.
 
    ```markdown
    - [ ] Writing a multivariate forecast to long format raises an error.
