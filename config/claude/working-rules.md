@@ -24,8 +24,7 @@ CLAUDE.md; the bot has it in every prompt.
 
 ## Issues
 
-- At most two paragraphs: what is wrong or missing, and what should happen
-  instead or why it matters. One is enough when it says both.
+- Follow "Layout of issues and pull requests" below.
 - Add a minimal reproducible example whenever there is something to
   reproduce: the least code that shows the problem, with its output.
   An issue the bot opens from a pull request's "Left for later" list is
@@ -50,6 +49,92 @@ CLAUDE.md; the bot has it in every prompt.
 - No introduce-then-revert pairs: a just-committed change that is revised
   is amended or squashed while the branch has no open pull request.
 
+## Layout of issues and pull requests
+
+Readers skim an issue or a pull request description before they read it:
+they look at the start of each block, at code and tables, and open detail
+only when they need it.
+
+1. Lead with the point. The first one or two sentences say what is wrong or
+   what changes, with no background.
+
+   Before: "Every method currently works on `ForecastTable`, a wrapper around
+   a long-format frame with one row per..."
+
+   After: "Add types that store each forecast as the array or distribution
+   the methods use, in `src/forecasts/`. No method changes yet."
+
+2. Show the code where there is an API or behaviour to describe: an API
+   as a block of signatures, behaviour as a short example with its output.
+   Prose explains only what the code leaves out. A small change needs no
+   code block and no headings.
+
+   ```julia
+   QuantileForecast(levels, values)   # univariate; levels strictly increasing in [0, 1]
+   PointForecast(summary, value)      # summary is :mean, :median or :mode
+   ```
+
+3. One point per bullet, in one sentence or two short ones, and bullets
+   only for parallel points. Put an example under a bullet where it helps. Give each bullet a
+   bold label when readers will scan the list for its labels, and leave the
+   labels off a short list. This is the exception to the humanizer's check
+   on bold labels.
+
+   ````markdown
+   - **Missing forecasts are allowed.** A forecaster that gave no forecast for a task is simply absent from it.
+
+     ```julia
+     push!(fs, ForecastEntry(b, uk[1:1], PointForecast(:median, 95.0)))
+     ```
+   ````
+
+4. Use a table when several items are compared on the same attributes.
+
+   ```markdown
+   | Forecast | Score |
+   |---|---|
+   | `QuantileForecast` | `quantile_score(f.levels, f.values, y)` |
+   | `OrdinalForecast` | `rps(f.probs, y)` |
+   ```
+
+5. In an issue that asks for work, write the acceptance criteria as a task
+   list, under a heading such as "Done when" when the issue has other
+   headings. A pull request description needs none.
+
+   ```markdown
+   - [ ] Writing a multivariate forecast to long format raises an error.
+   ```
+
+6. Leave unfolded what a reader needs to act on: the point, the
+   signatures of what changes, behaviour and reproducible examples with
+   their output, the main points with their examples, and the acceptance
+   criteria. Fold away the rest: rationale, the rest of the API,
+   edge cases, references. The summary line names the contents; a summary
+   such as "More details" leaves the reader guessing whether to open it.
+
+   ```html
+   <details>
+   <summary>Scoring with ScoringRules.jl</summary>
+   ...
+   </details>
+   ```
+
+7. Name the subject in each heading once there are more than two sections:
+   "Types", "Examples", "Done when". A heading phrased as a question, such
+   as "Why do we need this?", reads like an FAQ.
+
+8. Keep paragraphs to three sentences or fewer.
+
+9. Introduce no new jargon. Terms the field uses (CRPS, quantile,
+   posterior) and terms the code or its documentation already uses are
+   fine. A word coined while writing, or borrowed from another field, gets
+   replaced by a plain description.
+
+   Before: "Forecasters have facets."
+
+   After: "A forecaster can have several labels, such as team, model and
+   version."
+
 ## Code comments
 
 - Comments explain why the code does something, not the history of how it
@@ -68,9 +153,9 @@ CLAUDE.md; the bot has it in every prompt.
 
 ## Pull requests
 
-- The description is at most two paragraphs, plus the "Left for later"
-  list below where there is one, through the humanizer like all published
-  prose. In a repository without the review app, /review-loop also keeps
+- The description follows "Layout of issues and pull requests" above,
+  with the "Left for later" list below where there is one, and goes
+  through the humanizer like all published prose. In a repository without the review app, /review-loop also keeps
   an "Open review findings" list there for the review findings it did not
   fix and that are not "Left for later" items: ones it disagrees with or
   leaves for sbfnk to decide, and deferred ones that fall short of the bar
