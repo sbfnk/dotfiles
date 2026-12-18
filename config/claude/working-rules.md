@@ -74,15 +74,14 @@ only when they need it.
    PointForecast(summary, value)      # summary is :mean, :median or :mode
    ```
 
-3. One point per bullet, at most two lines, and bullets only for parallel
-   points. Put an example under a bullet where it helps. Give each bullet a
+3. One point per bullet, in one sentence or two short ones, and bullets
+   only for parallel points. Put an example under a bullet where it helps. Give each bullet a
    bold label when readers will scan the list for its labels, and leave the
    labels off a short list. This is the exception to the humanizer's check
    on bold labels.
 
    ````markdown
-   - **Missing forecasts are allowed.** A forecaster that gave no forecast
-     for a task is simply absent from it.
+   - **Missing forecasts are allowed.** A forecaster that gave no forecast for a task is simply absent from it.
 
      ```julia
      push!(fs, ForecastEntry(b, uk[1:1], PointForecast(:median, 95.0)))
