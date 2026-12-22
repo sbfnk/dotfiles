@@ -36,6 +36,9 @@ queue="${info%% *}" id="${info#* }"
 
 flags=()
 if [ "$queue" = true ]; then
+  # On an error gh api prints the whole JSON response on stdout as well, so
+  # only stderr, which has the reason, is kept for the message.
+  err="$(mktemp)"
   # shellcheck disable=SC2016  # GraphQL variables, not shell ones
   if position="$(gh api graphql -f id="$id" \
     -f query='mutation($id: ID!) {
@@ -43,11 +46,13 @@ if [ "$queue" = true ]; then
         mergeQueueEntry { position }
       }
     }' \
-    -q .data.enqueuePullRequest.mergeQueueEntry.position 2>&1)"; then
+    -q .data.enqueuePullRequest.mergeQueueEntry.position 2>"$err")"; then
+    rm -f "$err"
     echo "added to the merge queue at position $position"
     exit 0
   fi
-  printf 'could not add to the merge queue: %s\n' "$position" >&2
+  printf 'could not add to the merge queue: %s\n' "$(cat "$err")" >&2
+  rm -f "$err"
 else
   flags=(--delete-branch)
 fi
