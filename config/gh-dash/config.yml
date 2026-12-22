@@ -41,11 +41,13 @@ keybindings:
       command: gh pr view --web -R {{.RepoName}} {{.PrNumber}}
     # M and S run in the background (gh-bg) and report in a notification, so
     # gh-dash does not freeze while gh works and a failure still shows.
-    # With --auto, gh merges (or queues) at once when the PR can merge and
-    # otherwise enables auto-merge, which needs "Allow auto-merge" in the
-    # repository. gh-pr-merge deletes the branch only on an immediate merge
-    # without a merge queue; otherwise that is up to the repository's
-    # "Automatically delete head branches" setting.
+    # Where there is a merge queue, gh-pr-merge adds the PR to it directly and
+    # falls back to gh pr merge if the queue does not take it. With --auto, gh
+    # merges at once when the PR can merge and otherwise enables auto-merge,
+    # which needs "Allow auto-merge" in the repository (so does every gh pr
+    # merge into a merge queue). gh-pr-merge deletes the branch only on an
+    # immediate merge without a merge queue; otherwise that is up to the
+    # repository's "Automatically delete head branches" setting.
     # After a merge into the base branch GitHub recomputes whether the other
     # PRs can merge and reports UNKNOWN until then, so M waits that out
     # before it decides. A merged PR stays UNKNOWN for good, and the list
