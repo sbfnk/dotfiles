@@ -2,8 +2,12 @@
 # gh-pr-merge — gh pr merge that also works where the base branch has a
 # merge queue.
 #
-# gh refuses --delete-branch where there is a merge queue, so it is passed only
-# where there is none, and the queue sets the merge method. gh deletes the
+# Where there is a merge queue, gh pr merge always goes through auto-merge,
+# which fails unless the repository has "Allow auto-merge" turned on, so the
+# PR is added to the queue directly; gh pr merge is the fallback, for a PR the
+# queue does not take yet (checks still running, say). gh refuses
+# --delete-branch where there is a merge queue, so it is passed only where
+# there is none, and the queue sets the merge method. gh deletes the
 # branch only when it merges straight away: after a merge queue or auto-merge
 # (--auto) that is left to the repository's "Automatically delete head
 # branches" setting.
@@ -20,17 +24,33 @@ repo="$1" number="$2"
 shift 2
 
 # shellcheck disable=SC2016  # GraphQL variables, not shell ones
-queue="$(gh api graphql \
+info="$(gh api graphql \
   -f owner="${repo%%/*}" -f name="${repo#*/}" -F number="$number" \
   -f query='query($owner: String!, $name: String!, $number: Int!) {
     repository(owner: $owner, name: $name) {
-      pullRequest(number: $number) { isMergeQueueEnabled }
+      pullRequest(number: $number) { isMergeQueueEnabled id }
     }
   }' \
-  -q .data.repository.pullRequest.isMergeQueueEnabled)"
+  -q '.data.repository.pullRequest | "\(.isMergeQueueEnabled) \(.id)"')"
+queue="${info%% *}" id="${info#* }"
 
 flags=()
-[ "$queue" = true ] || flags=(--delete-branch)
+if [ "$queue" = true ]; then
+  # shellcheck disable=SC2016  # GraphQL variables, not shell ones
+  if position="$(gh api graphql -f id="$id" \
+    -f query='mutation($id: ID!) {
+      enqueuePullRequest(input: { pullRequestId: $id }) {
+        mergeQueueEntry { position }
+      }
+    }' \
+    -q .data.enqueuePullRequest.mergeQueueEntry.position 2>&1)"; then
+    echo "added to the merge queue at position $position"
+    exit 0
+  fi
+  printf 'could not add to the merge queue: %s\n' "$position" >&2
+else
+  flags=(--delete-branch)
+fi
 
 for attempt in 1 2 3 4 5 6; do
   if out="$(gh pr merge ${flags[0]+"${flags[@]}"} -R "$repo" "$number" "$@" 2>&1)"; then
